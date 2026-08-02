@@ -1,6 +1,6 @@
 # Extreme quality constraints (project)
 
-Agents working in **taqwim-extractor** must treat the following as hard gates, not suggestions. Full detail lives in the root `AGENTS.md`.
+Agents working in **taqwim-pdf-extractor** must treat the following as hard gates, not suggestions. Full detail lives in the root `AGENTS.md`.
 
 ## Always
 
