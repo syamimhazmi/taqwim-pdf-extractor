@@ -1,0 +1,5 @@
+/target
+/out
+.venv
+**/*.rs.bk
+Cargo.lock
