@@ -186,7 +186,7 @@ fn scenario_default_output_path() {
         String::from_utf8_lossy(&output.stderr)
     );
 
-    let expected = work.join("out/taqwim_2026_08.xlsx");
+    let expected = work.join("out/brunei_2026_08.xlsx");
     assert!(
         expected.is_file(),
         "expected default path {}, stdout={}",
@@ -194,8 +194,8 @@ fn scenario_default_output_path() {
         String::from_utf8_lossy(&output.stdout)
     );
     assert!(
-        String::from_utf8_lossy(&output.stdout).contains("taqwim_2026_08.xlsx")
-            || expected.file_name().unwrap() == "taqwim_2026_08.xlsx"
+        String::from_utf8_lossy(&output.stdout).contains("brunei_2026_08.xlsx")
+            || expected.file_name().unwrap() == "brunei_2026_08.xlsx"
     );
 }
 
@@ -208,7 +208,8 @@ fn scenario_library_august_row_shape() {
     };
     let bytes = std::fs::read(&pdf).unwrap();
     let text = pdf_extract::extract_text_from_mem(&bytes).expect("pdf text");
-    let rows = taqwim_pdf_extractor::extract_month(&text, 8).expect("extract");
+    let rows = taqwim_pdf_extractor::extract_month(&text, 8, taqwim_pdf_extractor::Country::Brunei)
+        .expect("extract");
     assert_eq!(rows.len(), 31);
     let r = &rows[0];
     assert_eq!(r.month, 8);
@@ -219,6 +220,100 @@ fn scenario_library_august_row_shape() {
         assert_eq!(t.len(), 5);
         assert_eq!(&t[2..3], ":");
     }
+}
+
+fn singapore_pdf_path() -> Option<PathBuf> {
+    if let Ok(p) = std::env::var("SINGAPORE_PDF") {
+        let path = PathBuf::from(p);
+        if path.is_file() {
+            return Some(path);
+        }
+    }
+    let default = PathBuf::from(
+        "/Users/syamimhazmi/Documents/TheNoor/Prayer time/Singapore/Prayer Timetable 2026.pdf",
+    );
+    default.is_file().then_some(default)
+}
+
+/// Scenario: Extract Singapore January CSV with derived Imsak/Dhuha and Brunei Hijri
+#[test]
+fn scenario_singapore_january_csv_derived_times() {
+    let Some(pdf) = singapore_pdf_path() else {
+        eprintln!("skip: Singapore PDF not found (set SINGAPORE_PDF)");
+        return;
+    };
+    let dir = out_dir();
+    let out = dir.join("sg_jan.csv");
+    let _ = std::fs::remove_file(&out);
+
+    let output = bin()
+        .args([
+            "--pdf",
+            pdf.to_str().unwrap(),
+            "--month",
+            "1",
+            "--country",
+            "singapore",
+            "--format",
+            "csv",
+            "--out",
+            out.to_str().unwrap(),
+        ])
+        .output()
+        .expect("run");
+    assert!(
+        output.status.success(),
+        "stderr={}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+
+    let text = std::fs::read_to_string(&out).unwrap();
+    let lines: Vec<_> = text.lines().collect();
+    let header = lines[0].trim_start_matches('\u{feff}');
+    assert!(header.starts_with("Date,Hijri date,Imsak"));
+    assert_eq!(lines.len(), 32);
+    // first data row: Jan 1 — Imsak 05:34, Subuh 05:44, Dhuha 07:26, Hijri from Brunei map
+    let row = lines[1];
+    assert!(row.contains("01/01/2026"), "got {row}");
+    assert!(row.contains("11 Rejab 1447"), "got {row}");
+    assert!(row.contains("05:34"), "imsak missing: {row}");
+    assert!(row.contains("05:44"), "subuh missing: {row}");
+    assert!(row.contains("07:26"), "dhuha missing: {row}");
+}
+
+/// Scenario: Auto-detect Singapore and default output path
+#[test]
+fn scenario_singapore_auto_detect_default_path() {
+    let Some(pdf) = singapore_pdf_path() else {
+        eprintln!("skip: Singapore PDF not found");
+        return;
+    };
+    let work = out_dir().join("sg_cwd");
+    let _ = std::fs::create_dir_all(&work);
+    let output = bin()
+        .current_dir(&work)
+        .args([
+            "--pdf",
+            pdf.to_str().unwrap(),
+            "--month",
+            "1",
+            "--format",
+            "csv",
+        ])
+        .output()
+        .expect("run");
+    assert!(
+        output.status.success(),
+        "stderr={}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let expected = work.join("out/singapore_2026_01.csv");
+    assert!(
+        expected.is_file(),
+        "expected {}, stdout={}",
+        expected.display(),
+        String::from_utf8_lossy(&output.stdout)
+    );
 }
 
 /// Helper used by docs / future steps: assert path exists as file.

@@ -1,7 +1,24 @@
 //! Domain model for one Gregorian day of prayer times.
 
-/// Taqwim edition year this extractor targets.
+/// Edition year this extractor targets (Brunei Taqwim + Singapore timetable).
 pub const TAQWIM_YEAR: i32 = 2026;
+
+/// Supported prayer-timetable countries / PDF layouts.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Country {
+    Brunei,
+    Singapore,
+}
+
+impl Country {
+    /// Lowercase slug used in default output paths and CLI values.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Country::Brunei => "brunei",
+            Country::Singapore => "singapore",
+        }
+    }
+}
 
 /// Number of prayer-time columns (Imsak … Isyak).
 pub const PRAYER_COLUMN_COUNT: usize = 8;

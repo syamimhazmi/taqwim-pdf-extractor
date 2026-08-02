@@ -1,10 +1,10 @@
-Feature: Extract one month of prayer times from Taqwim PDF
+Feature: Extract one month of prayer times from country PDFs
   As a user of taqwim-pdf-extractor
   I want to extract a single month to Excel or CSV
-  So that I can use Brunei prayer times offline
+  So that I can use Brunei or Singapore prayer times offline
 
   Background:
-    Given a valid Taqwim 2026 PDF is available
+    Given a valid prayer timetable PDF is available
 
   Scenario: Extract August to xlsx by default
     When I run the extractor for month 8 without specifying format
@@ -20,7 +20,7 @@ Feature: Extract one month of prayer times from Taqwim PDF
   Scenario: Default output path under out/
     When I run the extractor for month 8 without --out
     Then the output is written under the project out/ directory
-    And the filename reflects year and month
+    And the filename reflects country, year and month
 
   Scenario: Invalid month is rejected
     When I run the extractor with month 0
@@ -30,3 +30,16 @@ Feature: Extract one month of prayer times from Taqwim PDF
   Scenario: Missing PDF is rejected
     When I run the extractor with a non-existent PDF path
     Then the tool fails with a clear error
+
+  Scenario: Extract Singapore January with derived Imsak and Dhuha
+    Given a valid Singapore Prayer Timetable 2026 PDF is available
+    When I run the extractor for Singapore month 1 as csv
+    Then the tool writes a csv with 31 data rows
+    And Imsak is 10 minutes before Subuh
+    And Dhuha is 18 minutes after Syuruk
+    And Hijri dates match the Brunei Taqwim 2026 map for the same Gregorian day
+
+  Scenario: Auto-detect Singapore default output path
+    Given a valid Singapore Prayer Timetable 2026 PDF is available
+    When I run the extractor for month 1 without --country or --out
+    Then the output is written as out/singapore_2026_01.csv (or xlsx)

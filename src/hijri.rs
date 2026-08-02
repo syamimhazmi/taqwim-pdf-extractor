@@ -50,6 +50,73 @@ pub enum HijriError {
     Empty,
 }
 
+/// Hijri day-of-month numbers for each Gregorian day of 2026, as published in
+/// the Brunei Taqwim (source of truth for this edition). Singapore uses the
+/// same map so both countries share identical Hijri labels for a Gregorian date.
+pub const TAQWIM_2026_HIJRI_DAY_NUMBERS: [&[u32]; 12] = [
+    &[
+        11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 1, 2, 3, 4, 5,
+        6, 7, 8, 9, 10, 11, 12,
+    ],
+    &[
+        13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 1, 2, 3, 4, 5, 6,
+        7, 8, 9, 10,
+    ],
+    &[
+        11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 1, 2, 3, 4,
+        5, 6, 7, 8, 9, 10, 11,
+    ],
+    &[
+        12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 1, 2, 3, 4, 5, 6,
+        7, 8, 9, 10, 11, 12,
+    ],
+    &[
+        13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 1, 2, 3, 4, 5, 6, 7, 8,
+        9, 10, 11, 12, 13, 14,
+    ],
+    &[
+        15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 1, 2, 3, 4, 5, 6, 7, 8, 9,
+        10, 11, 12, 13, 14,
+    ],
+    &[
+        15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10,
+        11, 12, 13, 14, 15, 16,
+    ],
+    &[
+        17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12,
+        13, 14, 15, 16, 17, 18,
+    ],
+    &[
+        19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13,
+        14, 15, 16, 17, 18,
+    ],
+    &[
+        19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14,
+        15, 16, 17, 18, 19, 20,
+    ],
+    &[
+        21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15,
+        16, 17, 18, 19, 20,
+    ],
+    &[
+        21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15,
+        16, 17, 18, 19, 20, 21,
+    ],
+];
+
+/// Hijri labels for every day of `month` (1–12) using the Brunei Taqwim 2026 map.
+pub fn taqwim_2026_hijri_for_month(month: u32) -> Result<Vec<HijriDate>, HijriError> {
+    if !(1..=12).contains(&month) {
+        return Err(HijriError::Empty);
+    }
+    let maps: Vec<Vec<u32>> = TAQWIM_2026_HIJRI_DAY_NUMBERS[..month as usize]
+        .iter()
+        .map(|s| s.to_vec())
+        .collect();
+    let walk = walk_hijri(&maps, month)?;
+    Ok(walk[(month - 1) as usize].clone())
+}
+
 /// `hijri_days_by_month[m-1][d-1] = hijri day number for that Gregorian day`.
 /// Walk from Jan 1 through end of `through_month` (1..=12).
 pub fn walk_hijri(
@@ -162,5 +229,15 @@ mod tests {
         let last = walk[0].last().unwrap();
         assert_eq!(last.month_idx, 0); // Muharram
         assert_eq!(last.year, 1448);
+    }
+
+    #[test]
+    fn embedded_taqwim_map_matches_known_anchors() {
+        let jan = taqwim_2026_hijri_for_month(1).unwrap();
+        assert_eq!(jan[0].format_display(), "11 Rejab 1447");
+        let feb = taqwim_2026_hijri_for_month(2).unwrap();
+        assert_eq!(feb[18].format_display(), "1 Ramadhan 1447");
+        let jul = taqwim_2026_hijri_for_month(7).unwrap();
+        assert_eq!(jul[0].format_display(), "15 Muharram 1448");
     }
 }
