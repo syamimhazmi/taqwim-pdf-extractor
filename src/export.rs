@@ -3,7 +3,7 @@
 //! Format-specific writers live here; the domain model does not depend on them.
 
 use crate::error::ExportError;
-use crate::model::{DayRow, EXPORT_HEADERS};
+use crate::model::{Country, DayRow, EXPORT_HEADERS};
 use rust_xlsxwriter::{ExcelDateTime, Format, Workbook, XlsxError};
 use std::fs::File;
 use std::io::Write;
@@ -36,10 +36,16 @@ pub fn write_rows(path: &Path, format: OutputFormat, rows: &[DayRow]) -> Result<
     }
 }
 
-/// Default output path: `out/taqwim_{year}_{MM}.{ext}`.
-pub fn default_output_path(year: i32, month: u32, format: OutputFormat) -> std::path::PathBuf {
+/// Default output path: `out/{country}_{year}_{MM}.{ext}`.
+pub fn default_output_path(
+    country: Country,
+    year: i32,
+    month: u32,
+    format: OutputFormat,
+) -> std::path::PathBuf {
     std::path::PathBuf::from(format!(
-        "out/taqwim_{year}_{month:02}.{}",
+        "out/{}_{year}_{month:02}.{}",
+        country.as_str(),
         format.extension()
     ))
 }
@@ -207,10 +213,10 @@ mod tests {
 
     #[test]
     fn default_path_shape() {
-        let p = default_output_path(2026, 8, OutputFormat::Xlsx);
-        assert_eq!(p, PathBuf::from("out/taqwim_2026_08.xlsx"));
-        let p = default_output_path(2026, 1, OutputFormat::Csv);
-        assert_eq!(p, PathBuf::from("out/taqwim_2026_01.csv"));
+        let p = default_output_path(Country::Brunei, 2026, 8, OutputFormat::Xlsx);
+        assert_eq!(p, PathBuf::from("out/brunei_2026_08.xlsx"));
+        let p = default_output_path(Country::Singapore, 2026, 1, OutputFormat::Csv);
+        assert_eq!(p, PathBuf::from("out/singapore_2026_01.csv"));
     }
 
     #[test]

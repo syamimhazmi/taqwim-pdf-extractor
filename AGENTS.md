@@ -190,8 +190,9 @@ Design and review every non-trivial change against:
 
 ## Project context (short)
 
-- Rust CLI: extract one month of prayer times from Brunei Taqwim PDF → xlsx (default) or csv.
-- Modules under `src/`: `digits`, `export`, `hijri`, `order`, `parse`, `times`, `main`.
+- Rust CLI: extract one month of prayer times from multi-country PDFs → xlsx (default) or csv.
+- Countries: **Brunei** (Taqwim) and **Singapore** (timetable; Imsak/Dhuha derived; Hijri from shared Taqwim 2026 map).
+- Modules under `src/`: `digits`, `export`, `extract`, `hijri`, `order`, `parse`, `singapore`, `times`, `validate`, `main`.
 - Prefer long-term architecture and the simplest design that fully meets requirements (see also global architecture rules).
 
 ## Commands cheat sheet
@@ -202,5 +203,5 @@ cargo clippy --all-targets -- -D warnings
 cargo test
 cargo llvm-cov
 cargo mutants
-cargo run --release -- --pdf <path> --month <1-12> [--format csv|xlsx] [--out <path>]
+cargo run --release -- --pdf <path> --month <1-12> [--country auto|brunei|singapore] [--format csv|xlsx] [--out <path>]
 ```

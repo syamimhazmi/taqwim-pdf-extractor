@@ -1,27 +1,57 @@
 //! Use-case: extract one Gregorian month of prayer times from PDF text.
 //!
-//! Depends on pure parse / order / hijri modules — not on CLI, paths, or exporters.
+//! Depends on pure parse / order / hijri / singapore modules — not on CLI, paths, or exporters.
 
 use crate::calendar::days_in_taqwim_month;
 use crate::error::ExtractError;
 use crate::hijri::walk_hijri;
-use crate::model::{DayRow, TAQWIM_YEAR};
+use crate::model::{Country, DayRow, TAQWIM_YEAR};
 use crate::order::recover_day_times;
 use crate::parse::{
     date_extract_order, is_identity_date_order, parse_date_rows, parse_month_times,
     split_month_sections,
 };
+use crate::singapore;
 use crate::times::{to_24h_strings, Hmm};
 use crate::validate::validate_month;
 
-/// Extract and validate one month (1–12) from full Taqwim PDF text.
-pub fn extract_month(full_text: &str, month: u32) -> Result<Vec<DayRow>, ExtractError> {
+/// Detect country from distinctive PDF text markers.
+pub fn detect_country(full_text: &str) -> Result<Country, ExtractError> {
+    let sg = full_text.contains("PRAYER TIMES FOR SINGAPORE");
+    let bn = full_text.contains("Waktu Sembahyang dan Imsak");
+    match (sg, bn) {
+        (true, false) => Ok(Country::Singapore),
+        (false, true) => Ok(Country::Brunei),
+        (true, true) => Err(ExtractError::msg(
+            "could not auto-detect country: PDF matches both Brunei and Singapore markers; pass --country",
+        )),
+        (false, false) => Err(ExtractError::msg(
+            "could not auto-detect country: no Brunei or Singapore markers found; pass --country",
+        )),
+    }
+}
+
+/// Extract and validate one month (1–12) for the given country layout.
+pub fn extract_month(
+    full_text: &str,
+    month: u32,
+    country: Country,
+) -> Result<Vec<DayRow>, ExtractError> {
     if !(1..=12).contains(&month) {
         return Err(ExtractError::msg(format!(
             "month must be 1–12, got {month}"
         )));
     }
 
+    let rows = match country {
+        Country::Brunei => extract_brunei(full_text, month)?,
+        Country::Singapore => singapore::extract_month(full_text, month)?,
+    };
+    validate_month(month, &rows, country)?;
+    Ok(rows)
+}
+
+fn extract_brunei(full_text: &str, month: u32) -> Result<Vec<DayRow>, ExtractError> {
     let sections = split_month_sections(full_text)?;
     if sections.len() != 12 {
         return Err(ExtractError::msg(format!(
@@ -41,8 +71,6 @@ pub fn extract_month(full_text: &str, month: u32) -> Result<Vec<DayRow>, Extract
         let hijri = hijri_for_month[day - 1].format_display();
         rows.push(DayRow::new(year, month as u8, day as u8, hijri, times));
     }
-
-    validate_month(month, &rows)?;
     Ok(rows)
 }
 
@@ -93,4 +121,36 @@ fn recover_times_through(
         prev_last = by_day.last().copied();
     }
     Ok(by_day)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn detect_singapore() {
+        let t = "PRAYER TIMES FOR SINGAPORE\nYEAR 2026\n";
+        assert_eq!(detect_country(t).unwrap(), Country::Singapore);
+    }
+
+    #[test]
+    fn detect_brunei() {
+        let t = "Waktu Sembahyang dan Imsak for Muara";
+        assert_eq!(detect_country(t).unwrap(), Country::Brunei);
+    }
+
+    #[test]
+    fn detect_both_errors() {
+        let t = "PRAYER TIMES FOR SINGAPORE\nWaktu Sembahyang dan Imsak";
+        assert!(detect_country(t).unwrap_err().to_string().contains("both"));
+    }
+
+    #[test]
+    fn detect_neither_errors() {
+        let t = "random pdf text";
+        assert!(detect_country(t)
+            .unwrap_err()
+            .to_string()
+            .contains("pass --country"));
+    }
 }

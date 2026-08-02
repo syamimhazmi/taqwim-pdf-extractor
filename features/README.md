@@ -10,7 +10,7 @@ Scenarios in `extract_month.feature` are implemented as CLI/library integration 
 cargo test --test features_extract_month
 ```
 
-PDF-backed scenarios use `TAQWIM_PDF` if set, otherwise the default local Taqwim 2026 path. They skip cleanly when the PDF is missing (error scenarios always run).
+PDF-backed scenarios use `TAQWIM_PDF` / `SINGAPORE_PDF` if set, otherwise default local 2026 PDF paths for Brunei and Singapore. They skip cleanly when the PDF is missing (error scenarios always run).
 
 ## Conventions
 

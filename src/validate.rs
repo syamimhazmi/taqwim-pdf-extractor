@@ -2,10 +2,10 @@
 
 use crate::calendar::days_in_taqwim_month;
 use crate::error::ExtractError;
-use crate::model::DayRow;
+use crate::model::{Country, DayRow};
 
-/// Validate row count, non-empty times, and hard-coded month anchors.
-pub fn validate_month(month: u32, rows: &[DayRow]) -> Result<(), ExtractError> {
+/// Validate row count, non-empty times, and country-specific anchors.
+pub fn validate_month(month: u32, rows: &[DayRow], country: Country) -> Result<(), ExtractError> {
     let n = days_in_taqwim_month(month);
     if rows.len() != n {
         return Err(ExtractError::msg(format!(
@@ -20,11 +20,14 @@ pub fn validate_month(month: u32, rows: &[DayRow]) -> Result<(), ExtractError> {
             }
         }
     }
-    check_anchors(month, rows)?;
+    match country {
+        Country::Brunei => check_brunei_anchors(month, rows)?,
+        Country::Singapore => check_singapore_anchors(month, rows)?,
+    }
     Ok(())
 }
 
-fn check_anchors(month: u32, rows: &[DayRow]) -> Result<(), ExtractError> {
+fn check_brunei_anchors(month: u32, rows: &[DayRow]) -> Result<(), ExtractError> {
     match month {
         1 => {
             let r = &rows[0];
@@ -50,6 +53,36 @@ fn check_anchors(month: u32, rows: &[DayRow]) -> Result<(), ExtractError> {
                     "04:37", "04:47", "06:12", "06:36", "12:25", "15:51", "18:36", "19:52",
                 ],
                 "Jul 1",
+            )?;
+        }
+        _ => {}
+    }
+    Ok(())
+}
+
+fn check_singapore_anchors(month: u32, rows: &[DayRow]) -> Result<(), ExtractError> {
+    match month {
+        1 => {
+            let r = &rows[0];
+            // Same Hijri as Brunei Taqwim for 2026-01-01
+            expect_hijri(r, "11 Rejab 1447", "SG Jan 1")?;
+            expect_times(
+                r,
+                [
+                    "05:34", "05:44", "07:08", "07:26", "13:10", "16:34", "19:11", "20:25",
+                ],
+                "SG Jan 1",
+            )?;
+        }
+        7 => {
+            let r = &rows[0];
+            expect_hijri(r, "15 Muharram 1448", "SG Jul 1")?;
+            expect_times(
+                r,
+                [
+                    "05:30", "05:40", "07:04", "07:22", "13:10", "16:35", "19:15", "20:30",
+                ],
+                "SG Jul 1",
             )?;
         }
         _ => {}
@@ -95,7 +128,7 @@ mod tests {
 
     #[test]
     fn rejects_wrong_row_count() {
-        let err = validate_month(1, &[]).unwrap_err();
+        let err = validate_month(1, &[], Country::Brunei).unwrap_err();
         assert!(err.to_string().contains("row count"));
     }
 
@@ -113,7 +146,7 @@ mod tests {
             })
             .collect();
         rows[0].times_24h[0] = String::new();
-        let err = validate_month(1, &rows).unwrap_err();
+        let err = validate_month(1, &rows, Country::Brunei).unwrap_err();
         assert!(err.to_string().contains("blank time"));
     }
 
@@ -134,7 +167,7 @@ mod tests {
                 )
             })
             .collect();
-        validate_month(1, &rows).unwrap();
+        validate_month(1, &rows, Country::Brunei).unwrap();
     }
 
     #[test]
@@ -150,7 +183,7 @@ mod tests {
                 )
             })
             .collect();
-        let err = validate_month(1, &rows).unwrap_err();
+        let err = validate_month(1, &rows, Country::Brunei).unwrap_err();
         assert!(err.to_string().contains("hijri"));
     }
 
@@ -171,7 +204,7 @@ mod tests {
                 )
             })
             .collect();
-        let err = validate_month(1, &rows).unwrap_err();
+        let err = validate_month(1, &rows, Country::Brunei).unwrap_err();
         assert!(err.to_string().contains("times"));
     }
 
@@ -201,7 +234,7 @@ mod tests {
                 )
             })
             .collect();
-        validate_month(7, &rows).unwrap();
+        validate_month(7, &rows, Country::Brunei).unwrap();
     }
 
     #[test]
@@ -226,7 +259,7 @@ mod tests {
                 )
             })
             .collect();
-        let err = validate_month(7, &rows).unwrap_err();
+        let err = validate_month(7, &rows, Country::Brunei).unwrap_err();
         assert!(err.to_string().contains("hijri"));
     }
 
@@ -256,7 +289,7 @@ mod tests {
                 )
             })
             .collect();
-        validate_month(2, &rows).unwrap();
+        validate_month(2, &rows, Country::Brunei).unwrap();
     }
 
     #[test]
@@ -281,7 +314,53 @@ mod tests {
                 )
             })
             .collect();
-        let err = validate_month(2, &rows).unwrap_err();
+        let err = validate_month(2, &rows, Country::Brunei).unwrap_err();
         assert!(err.to_string().contains("hijri"));
+    }
+
+    #[test]
+    fn accepts_singapore_january() {
+        let rows: Vec<DayRow> = (1..=31)
+            .map(|d| {
+                DayRow::new(
+                    2026,
+                    1,
+                    d,
+                    if d == 1 {
+                        "11 Rejab 1447".into()
+                    } else {
+                        "12 Rejab 1447".into()
+                    },
+                    [
+                        "05:34".into(),
+                        "05:44".into(),
+                        "07:08".into(),
+                        "07:26".into(),
+                        "13:10".into(),
+                        "16:34".into(),
+                        "19:11".into(),
+                        "20:25".into(),
+                    ],
+                )
+            })
+            .collect();
+        validate_month(1, &rows, Country::Singapore).unwrap();
+    }
+
+    #[test]
+    fn singapore_rejects_brunei_times() {
+        let rows: Vec<DayRow> = (1..=31)
+            .map(|d| {
+                dummy_row(
+                    d,
+                    "11 Rejab 1447",
+                    [
+                        "04:55", "05:05", "06:28", "06:52", "12:25", "15:46", "18:19", "19:34",
+                    ],
+                )
+            })
+            .collect();
+        let err = validate_month(1, &rows, Country::Singapore).unwrap_err();
+        assert!(err.to_string().contains("times"));
     }
 }

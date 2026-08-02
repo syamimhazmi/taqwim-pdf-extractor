@@ -27,6 +27,19 @@ impl Hmm {
     pub fn format_24h(self) -> String {
         format!("{:02}:{:02}", self.hour, self.minute)
     }
+
+    /// Add or subtract minutes, wrapping within a 24-hour day.
+    pub fn offset_minutes(self, delta_minutes: i32) -> Self {
+        let day = 24 * 60;
+        let mut m = (self.total_minutes() + delta_minutes) % day;
+        if m < 0 {
+            m += day;
+        }
+        Hmm {
+            hour: (m / 60) as u8,
+            minute: (m % 60) as u8,
+        }
+    }
 }
 
 /// Collapse self-duplicated cells: `5.065.06` → `5.06`, `6.346.34` → `6.34`.
@@ -326,5 +339,54 @@ mod tests {
     fn collapse_no_dup_unchanged() {
         let s = collapse_duplicate_times("5.06 5.16");
         assert_eq!(s, "5.06 5.16");
+    }
+
+    #[test]
+    fn offset_minutes_imsak_and_dhuha() {
+        // Product rules: Imsak = Subuh − 10, Dhuha = Syuruk + 18
+        let subuh = Hmm {
+            hour: 5,
+            minute: 44,
+        };
+        let imsak = subuh.offset_minutes(-10);
+        assert_eq!(
+            imsak,
+            Hmm {
+                hour: 5,
+                minute: 34
+            }
+        );
+        let syuruk = Hmm { hour: 7, minute: 8 };
+        let dhuha = syuruk.offset_minutes(18);
+        assert_eq!(
+            dhuha,
+            Hmm {
+                hour: 7,
+                minute: 26
+            }
+        );
+    }
+
+    #[test]
+    fn offset_minutes_wraps_midnight() {
+        let t = Hmm { hour: 0, minute: 5 };
+        assert_eq!(
+            t.offset_minutes(-10),
+            Hmm {
+                hour: 23,
+                minute: 55
+            }
+        );
+        assert_eq!(
+            Hmm {
+                hour: 23,
+                minute: 50
+            }
+            .offset_minutes(20),
+            Hmm {
+                hour: 0,
+                minute: 10
+            }
+        );
     }
 }
