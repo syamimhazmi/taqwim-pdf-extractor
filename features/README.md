@@ -1,6 +1,6 @@
 # Feature specs (Gherkin)
 
-BDD scenarios for **taqwim-extractor**. Agents must keep these aligned with behavior and back them with executable checks (`tests/`, CLI integration tests, or cucumber harness).
+BDD scenarios for **taqwim-pdf-extractor**. Agents must keep these aligned with behavior and back them with executable checks (`tests/`, CLI integration tests, or cucumber harness).
 
 ## Executable harness
 

@@ -1,5 +1,5 @@
 [package]
-name = "taqwim-extractor"
+name = "taqwim-pdf-extractor"
 version = "1.0.0"
 edition = "2021"
 description = "Extract Brunei Taqwim 2026 prayer times for one month to XLSX or CSV"

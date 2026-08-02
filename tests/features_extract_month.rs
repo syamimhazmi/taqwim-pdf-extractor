@@ -24,7 +24,7 @@ fn pdf_path() -> Option<PathBuf> {
 
 fn bin() -> Command {
     // Prefer cargo-built binary path from env set by cargo test
-    let mut cmd = Command::new(env!("CARGO_BIN_EXE_taqwim-extractor"));
+    let mut cmd = Command::new(env!("CARGO_BIN_EXE_taqwim-pdf-extractor"));
     cmd.env_remove("RUST_BACKTRACE");
     cmd
 }
@@ -208,7 +208,7 @@ fn scenario_library_august_row_shape() {
     };
     let bytes = std::fs::read(&pdf).unwrap();
     let text = pdf_extract::extract_text_from_mem(&bytes).expect("pdf text");
-    let rows = taqwim_extractor::extract_month(&text, 8).expect("extract");
+    let rows = taqwim_pdf_extractor::extract_month(&text, 8).expect("extract");
     assert_eq!(rows.len(), 31);
     let r = &rows[0];
     assert_eq!(r.month, 8);

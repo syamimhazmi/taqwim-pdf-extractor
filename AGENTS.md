@@ -1,4 +1,4 @@
-# taqwim-extractor — Agent constraints
+# taqwim-pdf-extractor — Agent constraints
 
 These rules are **mandatory** for every change in this repository. Agents must not ship code that fails any gate below. Prefer not shipping over shipping without proof.
 

@@ -1,5 +1,5 @@
 Feature: Extract one month of prayer times from Taqwim PDF
-  As a user of taqwim-extractor
+  As a user of taqwim-pdf-extractor
   I want to extract a single month to Excel or CSV
   So that I can use Brunei prayer times offline
 

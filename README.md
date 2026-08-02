@@ -1,4 +1,4 @@
-# taqwim-extractor
+# taqwim-pdf-extractor
 
 Rust CLI: extract **one month** of prayer times from Brunei **TAQWIM 2026.pdf** (Brunei/Muara & Temburong).
 
@@ -14,7 +14,7 @@ Rust CLI: extract **one month** of prayer times from Brunei **TAQWIM 2026.pdf** 
 From this directory:
 
 ```bash
-cd taqwim-extractor
+cd taqwim-pdf-extractor
 ```
 
 ### Extract one month to Excel (default)

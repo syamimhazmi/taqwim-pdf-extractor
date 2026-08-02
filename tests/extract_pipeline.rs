@@ -1,7 +1,7 @@
 //! Integration tests for the extract use-case (library API).
 
-use taqwim_extractor::extract_month;
-use taqwim_extractor::parse::split_month_sections;
+use taqwim_pdf_extractor::extract_month;
+use taqwim_pdf_extractor::parse::split_month_sections;
 
 fn pdf_path() -> Option<std::path::PathBuf> {
     if let Ok(p) = std::env::var("TAQWIM_PDF") {

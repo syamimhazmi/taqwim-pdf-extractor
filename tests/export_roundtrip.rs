@@ -2,7 +2,7 @@
 
 use std::fs;
 use std::path::PathBuf;
-use taqwim_extractor::{write_rows, DayRow, OutputFormat, EXPORT_HEADERS};
+use taqwim_pdf_extractor::{write_rows, DayRow, OutputFormat, EXPORT_HEADERS};
 
 fn sample() -> Vec<DayRow> {
     vec![

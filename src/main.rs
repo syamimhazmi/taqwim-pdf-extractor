@@ -3,7 +3,7 @@
 use clap::{Parser, ValueEnum};
 use std::path::PathBuf;
 use std::process::ExitCode;
-use taqwim_extractor::{default_output_path, extract_month, write_rows, OutputFormat, TAQWIM_YEAR};
+use taqwim_pdf_extractor::{default_output_path, extract_month, write_rows, OutputFormat, TAQWIM_YEAR};
 
 #[derive(Debug, Clone, Copy, ValueEnum, Default)]
 enum CliFormat {
@@ -25,7 +25,7 @@ impl From<CliFormat> for OutputFormat {
 
 #[derive(Parser, Debug)]
 #[command(
-    name = "taqwim-extractor",
+    name = "taqwim-pdf-extractor",
     about = "Extract one month of Brunei Taqwim 2026 prayer times (xlsx or csv)"
 )]
 struct Args {
