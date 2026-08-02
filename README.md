@@ -21,47 +21,47 @@ cd taqwim-extractor
 
 ```bash
 cargo run --release -- \
-  --pdf "/Users/syamimhazmi/Documents/TheNoor/Prayer time/Brunei/TAQWIM 2026.pdf" \
+  --pdf path/to/TAQWIM\ 2026.pdf \
   --month 8 \
-  --out "/Users/syamimhazmi/Documents/TheNoor/Prayer time/Brunei/2026/Brunei-August.xlsx"
+  --out out/Brunei-August.xlsx
 ```
 
 On success you should see something like:
 
 ```text
-wrote 31 rows → /Users/syamimhazmi/Documents/TheNoor/Prayer time/Brunei/2026/Brunei-August.xlsx (xlsx)
+wrote 31 rows → out/Brunei-August.xlsx (xlsx)
 ```
 
-That path is where the file actually is — open it there, or check Finder at the printed location.
+That path is where the file actually is — open it there, or check the printed location.
 
 ### Using `~` for home (optional)
 
-`~` expands only when it is **outside** single quotes and not combined with a full `/Users/...` path:
+`~` expands only when it is **outside** single quotes:
 
 ```bash
 # Good: ~ replaces the home directory
 cargo run --release -- \
-  --pdf ~/Documents/TheNoor/Prayer\ time/Brunei/TAQWIM\ 2026.pdf \
+  --pdf ~/Documents/TAQWIM\ 2026.pdf \
   --month 8 \
-  --out ~/Documents/TheNoor/Prayer\ time/Brunei/2026/Brunei-August.xlsx
+  --out ~/Documents/Brunei-August.xlsx
 ```
 
 ```bash
-# Also good: absolute paths (recommended; no ambiguity)
+# Also good: quote paths that contain spaces
 cargo run --release -- \
-  --pdf "/Users/syamimhazmi/Documents/TheNoor/Prayer time/Brunei/TAQWIM 2026.pdf" \
+  --pdf "path/to/TAQWIM 2026.pdf" \
   --month 8 \
-  --out "/Users/syamimhazmi/Documents/TheNoor/Prayer time/Brunei/2026/Brunei-August.xlsx"
+  --out "path/to/output/Brunei-August.xlsx"
 ```
 
 ### Extract to CSV
 
 ```bash
 cargo run --release -- \
-  --pdf "/Users/syamimhazmi/Documents/TheNoor/Prayer time/Brunei/TAQWIM 2026.pdf" \
+  --pdf path/to/TAQWIM\ 2026.pdf \
   --month 8 \
   --format csv \
-  --out "/Users/syamimhazmi/Documents/TheNoor/Prayer time/Brunei/2026/Brunei-August.csv"
+  --out out/Brunei-August.csv
 ```
 
 ### Default output path (omit `--out`)
@@ -70,7 +70,7 @@ If you skip `--out`, the file is written under the project `out/` folder:
 
 ```bash
 cargo run --release -- \
-  --pdf "/Users/syamimhazmi/Documents/TheNoor/Prayer time/Brunei/TAQWIM 2026.pdf" \
+  --pdf path/to/TAQWIM\ 2026.pdf \
   --month 8
 ```
 
@@ -80,7 +80,7 @@ Project-local example:
 
 ```bash
 cargo run --release -- \
-  --pdf "/Users/syamimhazmi/Documents/TheNoor/Prayer time/Brunei/TAQWIM 2026.pdf" \
+  --pdf path/to/TAQWIM\ 2026.pdf \
   --month 8 \
   --out out/august_2026_brunei.xlsx
 ```
@@ -102,15 +102,13 @@ cargo run --release -- --help
 
 ## Path pitfalls (common mistake)
 
-**Do not** write `~/Users/syamimhazmi/...`.
+**Do not** write `~/Users/<you>/...` — that nests another `Users/...` under your home directory.
 
 | What you write | What the shell resolves to |
 |----------------|----------------------------|
-| `~/Documents/...` | `/Users/syamimhazmi/Documents/...` ✅ |
-| `/Users/syamimhazmi/Documents/...` | `/Users/syamimhazmi/Documents/...` ✅ |
-| `~/Users/syamimhazmi/Documents/...` | `/Users/syamimhazmi/Users/syamimhazmi/Documents/...` ❌ |
-
-That last form still “works” (the tool may create nested folders and write the file), but the file will **not** appear under your real Documents folder — it ends up under a nested `Users/syamimhazmi` inside your home directory.
+| `~/Documents/...` | `$HOME/Documents/...` ✅ |
+| `/absolute/path/to/...` | that absolute path ✅ |
+| `~/Users/<you>/Documents/...` | `$HOME/Users/<you>/Documents/...` ❌ |
 
 If you cannot find the output:
 
@@ -121,25 +119,18 @@ If you cannot find the output:
 find ~ -name 'Brunei-August.xlsx' 2>/dev/null
 ```
 
-Move a misplaced file to the intended folder:
-
-```bash
-mv "/Users/syamimhazmi/Users/syamimhazmi/Documents/TheNoor/Prayer time/Brunei/2026/Brunei-August.xlsx" \
-   "/Users/syamimhazmi/Documents/TheNoor/Prayer time/Brunei/2026/"
-```
-
 **Spaces in paths:** either quote the whole path, or escape spaces with `\`:
 
 ```bash
---out "/Users/.../Prayer time/Brunei/2026/Brunei-August.xlsx"
+--out "path/to/Prayer time/Brunei-August.xlsx"
 # or
---out ~/Documents/TheNoor/Prayer\ time/Brunei/2026/Brunei-August.xlsx
+--out path/to/Prayer\ time/Brunei-August.xlsx
 ```
 
-Ensure the **parent directory** of `--out` already exists (the tool writes the file; it may create intermediate dirs depending on usage, but prefer creating the year folder yourself if needed):
+Ensure the **parent directory** of `--out` exists when you need a custom folder:
 
 ```bash
-mkdir -p "/Users/syamimhazmi/Documents/TheNoor/Prayer time/Brunei/2026"
+mkdir -p path/to/output
 ```
 
 ## Output formats
@@ -158,8 +149,26 @@ mkdir -p "/Users/syamimhazmi/Documents/TheNoor/Prayer time/Brunei/2026"
 
 `Date | Hijri date | Imsak | Subuh | Syuruk | Dhuha | Zohor | Asar | Maghrib | Isyak`
 
+## Architecture
+
+Library + thin CLI (SOLID-oriented layering):
+
+| Module | Responsibility |
+|--------|----------------|
+| `extract` | Use-case: PDF text → `Vec<DayRow>` |
+| `parse` / `times` / `digits` | Text and token parsing |
+| `order` | Recover calendar-day order of time rows |
+| `hijri` / `calendar` | Hijri walk and Gregorian month lengths |
+| `validate` | Anchors and structural checks |
+| `export` / `model` | Formats and domain rows |
+| `main` | CLI args, PDF I/O, write output |
+
+Core logic does not depend on clap or filesystem paths.
+
 ## Tests
 
 ```bash
 cargo test
+cargo test --test features_extract_month   # Gherkin scenarios (needs PDF for happy paths)
+cargo llvm-cov --fail-under-lines 90
 ```

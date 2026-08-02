@@ -1,5 +1,9 @@
 //! Recover Gregorian day → time row map when extract order is two-column.
+//!
+//! Single responsibility: map extract-order time rows onto calendar days.
+//! Month lengths come from `calendar`; raw anchors are recovery constraints.
 
+use crate::calendar::days_in_taqwim_month;
 use crate::times::Hmm;
 use thiserror::Error;
 
@@ -169,7 +173,7 @@ pub fn recover_day_times(
     date_order_identity: bool,
 ) -> Result<Vec<[Hmm; 8]>, OrderError> {
     let n = rows.len();
-    let expected = days_in_month_2026(month);
+    let expected = days_in_taqwim_month(month);
     if n != expected {
         return Err(OrderError::Count { expected, got: n });
     }
@@ -261,15 +265,6 @@ pub fn recover_day_times(
     Ok(by_day)
 }
 
-pub fn days_in_month_2026(month: u32) -> usize {
-    match month {
-        1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
-        4 | 6 | 9 | 11 => 30,
-        2 => 28,
-        _ => 0,
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -301,5 +296,113 @@ mod tests {
         let rows = vec![jan1_raw(); n];
         let got = recover_day_times(1, rows, None, false).unwrap();
         assert_eq!(got[0], jan1_raw());
+    }
+
+    #[test]
+    fn wrong_count_errors() {
+        let rows = vec![jan1_raw(); 10];
+        let err = recover_day_times(1, rows, None, false).unwrap_err();
+        assert!(matches!(err, OrderError::Count { .. }));
+    }
+
+    #[test]
+    fn jul_anchor() {
+        let n = 31;
+        let rows = vec![jul1_raw(); n];
+        let got = recover_day_times(7, rows, None, false).unwrap();
+        assert_eq!(got[0], jul1_raw());
+    }
+
+    #[test]
+    fn identity_preferred_when_dates_identity() {
+        let n = 30;
+        let mut logical = Vec::new();
+        for d in 1..=n {
+            logical.push(
+                [Hmm {
+                    hour: 4,
+                    minute: d as u8,
+                }; 8],
+            );
+        }
+        // Identity extract order
+        let recovered = recover_day_times(4, logical.clone(), None, true).unwrap();
+        for (i, row) in recovered.iter().enumerate() {
+            assert_eq!(row[0].minute as usize, i + 1);
+        }
+    }
+
+    fn smooth_row(minute: u8) -> [Hmm; 8] {
+        [
+            Hmm { hour: 4, minute },
+            Hmm {
+                hour: 4,
+                minute: minute.saturating_add(10).min(59),
+            },
+            Hmm { hour: 6, minute },
+            Hmm {
+                hour: 6,
+                minute: minute.saturating_add(20).min(59),
+            },
+            Hmm {
+                hour: 12,
+                minute: 25,
+            },
+            Hmm {
+                hour: 3,
+                minute: 50,
+            },
+            Hmm {
+                hour: 6,
+                minute: 30,
+            },
+            Hmm {
+                hour: 7,
+                minute: 40,
+            },
+        ]
+    }
+
+    #[test]
+    fn continuity_prefers_near_previous_month() {
+        let n = 30;
+        let logical: Vec<[Hmm; 8]> = (1..=n).map(|d| smooth_row(d as u8)).collect();
+        let prev = smooth_row(1);
+        let mut extract = Vec::new();
+        extract.extend_from_slice(&logical[15..]);
+        extract.extend_from_slice(&logical[..15]);
+        let recovered = recover_day_times(4, extract, Some(prev), false).unwrap();
+        assert_eq!(recovered[0][0].minute, 1);
+        assert_eq!(recovered[29][0].minute, 30);
+    }
+
+    #[test]
+    fn high_then_low_february_length() {
+        let n = 28;
+        let logical: Vec<[Hmm; 8]> = (1..=n).map(|d| smooth_row(d as u8)).collect();
+        let mut extract = Vec::new();
+        extract.extend_from_slice(&logical[14..]);
+        extract.extend_from_slice(&logical[..14]);
+        let recovered = recover_day_times(2, extract, None, false).unwrap();
+        for (i, row) in recovered.iter().enumerate() {
+            assert_eq!(row[0].minute as usize, i + 1, "day {}", i + 1);
+        }
+    }
+
+    #[test]
+    fn non_monotonic_row_still_maps_with_identity() {
+        let n = 30;
+        let mut rows: Vec<[Hmm; 8]> = (1..=n).map(|d| smooth_row(d as u8)).collect();
+        // col5=8 → 20:00, col6=6 → 18:00 after 24h shift → non-monotonic
+        rows[14][5] = Hmm { hour: 8, minute: 0 };
+        rows[14][6] = Hmm { hour: 6, minute: 0 };
+        assert!(!monotonic_ok(&rows[14]));
+        let got = recover_day_times(4, rows, None, true).unwrap();
+        assert_eq!(got[14][5].hour, 8);
+    }
+
+    #[test]
+    fn monotonic_ok_true_for_smooth() {
+        assert!(monotonic_ok(&smooth_row(5)));
     }
 }

@@ -2,6 +2,16 @@
 
 BDD scenarios for **taqwim-extractor**. Agents must keep these aligned with behavior and back them with executable checks (`tests/`, CLI integration tests, or cucumber harness).
 
+## Executable harness
+
+Scenarios in `extract_month.feature` are implemented as CLI/library integration tests:
+
+```bash
+cargo test --test features_extract_month
+```
+
+PDF-backed scenarios use `TAQWIM_PDF` if set, otherwise the default local Taqwim 2026 path. They skip cleanly when the PDF is missing (error scenarios always run).
+
 ## Conventions
 
 - One behavior per scenario

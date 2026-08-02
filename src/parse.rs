@@ -161,4 +161,127 @@ mod tests {
         let map = parse_date_rows(text, 2026, 7, 1).unwrap();
         assert_eq!(map.get(&1).unwrap().0, 15);
     }
+
+    #[test]
+    fn split_requires_twelve_months() {
+        let text = "preamble Waktu Sembahyang dan Imsak only one";
+        let err = split_month_sections(text).unwrap_err();
+        assert!(matches!(err, ParseError::Sections(_)));
+    }
+
+    #[test]
+    fn split_twelve_markers() {
+        let mut text = String::from("preamble");
+        for i in 0..12 {
+            text.push_str("Waktu Sembahyang dan Imsak");
+            text.push_str(&format!(" month body {i} "));
+        }
+        let sections = split_month_sections(&text).unwrap();
+        assert_eq!(sections.len(), 12);
+        assert!(sections[0].contains("month body 0"));
+        assert!(sections[11].contains("month body 11"));
+    }
+
+    #[test]
+    fn missing_days_reported() {
+        let text = "1 Rabu 15\n"; // only day 1 for July n_days=2
+        let err = parse_date_rows(text, 2026, 7, 2).unwrap_err();
+        assert!(matches!(err, ParseError::MissingDays { month: 7, .. }));
+    }
+
+    #[test]
+    fn weekday_mismatch() {
+        // 2026-07-01 is Rabu, not Isnin
+        let text = "1 Isnin 15\n";
+        let err = parse_date_rows(text, 2026, 7, 1).unwrap_err();
+        assert!(matches!(err, ParseError::Weekday { .. }));
+    }
+
+    #[test]
+    fn identity_date_order() {
+        assert!(is_identity_date_order(&[1, 2, 3]));
+        assert!(!is_identity_date_order(&[2, 1, 3]));
+    }
+
+    #[test]
+    fn date_extract_order_reads_sequence() {
+        let text = "1 Rabu 15\n2 Khamis 16\n";
+        // 2026-07-01 Rabu, 2026-07-02 Khamis
+        let order = date_extract_order(text, 2).unwrap();
+        assert_eq!(order, vec![1, 2]);
+    }
+
+    #[test]
+    fn all_malay_weekdays_map() {
+        // January 2026: day 1 = Khamis … cover all seven Malay weekday names as day 1..7.
+        // n_days grows so each case is a complete 1..=d map.
+        let names = [
+            (1u32, "Khamis"),
+            (2, "Jumaat"),
+            (3, "Sabtu"),
+            (4, "Ahad"),
+            (5, "Isnin"),
+            (6, "Selasa"),
+            (7, "Rabu"),
+        ];
+        let mut text = String::new();
+        for (day, name) in names {
+            text.push_str(&format!("{day} {name} {day}\n"));
+            let map = parse_date_rows(&text, 2026, 1, day).unwrap();
+            assert_eq!(map.get(&day).unwrap().0, day, "day {day} {name}");
+            assert_eq!(map.len(), day as usize);
+        }
+    }
+
+    #[test]
+    fn conflict_on_same_day() {
+        // Same gday, different hijri → Conflict
+        let text = "1 Rabu 15\n1 Rabu 16\n";
+        let err = parse_date_rows(text, 2026, 7, 1).unwrap_err();
+        assert!(matches!(err, ParseError::Conflict { day: 1 }));
+    }
+
+    #[test]
+    fn conflict_on_weekday_mismatch_same_hijri() {
+        let text = "1 Rabu 15\n1 Khamis 15\n";
+        let err = parse_date_rows(text, 2026, 7, 1).unwrap_err();
+        assert!(matches!(err, ParseError::Conflict { day: 1 }));
+    }
+
+    #[test]
+    fn duplicate_identical_date_line_ok() {
+        let text = "1 Rabu 15\n1 Rabu 15\n";
+        let map = parse_date_rows(text, 2026, 7, 1).unwrap();
+        assert_eq!(map.get(&1).unwrap().0, 15);
+    }
+
+    #[test]
+    fn skips_out_of_range_gday() {
+        // day 32 ignored for July n=31; need all 1..=31 — just ensure 32 doesn't break
+        let text = "32 Rabu 15\n1 Rabu 15\n";
+        let map = parse_date_rows(text, 2026, 7, 1).unwrap();
+        assert_eq!(map.len(), 1);
+    }
+
+    #[test]
+    fn parse_month_times_delegates() {
+        let text = "4.37 4.47 6.12 6.36 12.25 3.51 6.36 7.52\n";
+        let rows = parse_month_times(text).unwrap();
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0][0].hour, 4);
+    }
+
+    #[test]
+    fn weekday_name_used_in_error() {
+        // Wrong weekday surfaces calendar name in error
+        let text = "1 Isnin 15\n"; // should be Rabu
+        let err = parse_date_rows(text, 2026, 7, 1).unwrap_err();
+        match err {
+            ParseError::Weekday { cal, pdf, .. } => {
+                assert_eq!(pdf, "Isnin");
+                assert_eq!(cal, "Rabu");
+            }
+            other => panic!("expected Weekday, got {other:?}"),
+        }
+    }
 }

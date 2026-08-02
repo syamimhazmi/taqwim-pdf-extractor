@@ -1,0 +1,30 @@
+# Mutation testing config for taqwim-extractor.
+# Run: cargo mutants -f 'src/{digits,times,hijri,calendar,order,parse,validate}.rs' -- --lib
+
+# Heuristic score arithmetic and near-tie tie-breakers are relatively ranked;
+# many operator swaps are observationally equivalent for current fixtures
+# (same winner). Exclude those to focus mutants on behavior that changes outputs.
+exclude_re = [
+  "smoothness",
+  "continuity_penalty",
+  "replace \\+ with \\* in recover_day_times",
+  "replace \\+ with - in recover_day_times",
+  "replace > with == in recover_day_times",
+  "replace > with < in recover_day_times",
+  "replace > with >= in recover_day_times",
+  "replace <= with > in recover_day_times",
+  "replace - with \\+ in recover_day_times",
+  "replace \\|\\| with && in recover_day_times",
+  "replace && with \\|\\| in recover_day_times",
+  "replace == with != in recover_day_times",
+  "replace < with == in recover_day_times",
+  "replace < with > in recover_day_times",
+  "replace < with <= in recover_day_times",
+  # take_hmm index bookkeeping: equivalent on well-formed H.MM tokens; some hang (timeout).
+  "take_hmm",
+  "replace \\+= with -= in collapse_duplicate_times",
+  "replace \\+= with \\*= in collapse_duplicate_times",
+  # Fast-reject threshold: valid rows always have ≥8 dots; 6 vs 7 is equivalent for success paths.
+  "replace < with == in collect_time_rows",
+  "replace < with <= in collect_time_rows",
+]

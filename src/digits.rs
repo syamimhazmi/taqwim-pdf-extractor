@@ -75,4 +75,35 @@ mod tests {
         assert_eq!(normalize_digits(s).unwrap(), "27");
         assert_eq!(parse_u32_digits(s).unwrap(), 27);
     }
+
+    #[test]
+    fn arabic_indic() {
+        // U+0661 U+0665 => "15"
+        let s = "\u{0661}\u{0665}";
+        assert_eq!(normalize_digits(s).unwrap(), "15");
+        assert_eq!(parse_u32_digits(s).unwrap(), 15);
+    }
+
+    #[test]
+    fn eastern_arabic_indic() {
+        let s = "\u{06F2}\u{06F0}";
+        assert_eq!(normalize_digits(s).unwrap(), "20");
+    }
+
+    #[test]
+    fn empty_and_whitespace() {
+        assert!(matches!(normalize_digits(""), Err(DigitError::Empty)));
+        assert!(matches!(normalize_digits("   "), Err(DigitError::Empty)));
+    }
+
+    #[test]
+    fn unmapped_letter() {
+        let err = normalize_digits("1a").unwrap_err();
+        assert!(matches!(err, DigitError::Unmapped(_, _)));
+    }
+
+    #[test]
+    fn trims_and_skips_internal_spaces() {
+        assert_eq!(normalize_digits(" 1 5 ").unwrap(), "15");
+    }
 }

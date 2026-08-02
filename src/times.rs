@@ -180,4 +180,151 @@ mod tests {
         assert_eq!(s[6], "18:36");
         assert_eq!(s[7], "19:52");
     }
+
+    #[test]
+    fn bad_count_errors() {
+        let err = parse_time_row("4.37 4.47").unwrap_err();
+        assert!(matches!(err, TimeError::BadCount(2, _)));
+    }
+
+    #[test]
+    fn bad_token_minute() {
+        // 8 tokens but invalid minute via manual path: use 4.99
+        let err = parse_time_row("4.99 4.47 6.12 6.36 12.25 3.51 6.36 7.52").unwrap_err();
+        assert!(matches!(err, TimeError::BadToken(_)));
+    }
+
+    #[test]
+    fn total_minutes() {
+        assert_eq!(
+            Hmm {
+                hour: 1,
+                minute: 30
+            }
+            .total_minutes(),
+            90
+        );
+    }
+
+    #[test]
+    fn collect_skips_noise_lines() {
+        let text = "header\n\n4.37 4.47 6.12 6.36 12.25 3.51 6.36 7.52\nnot a row\n";
+        let rows = collect_time_rows(text).unwrap();
+        assert_eq!(rows.len(), 1);
+        assert_eq!(
+            rows[0][0],
+            Hmm {
+                hour: 4,
+                minute: 37
+            }
+        );
+    }
+
+    #[test]
+    fn morning_columns_not_shifted() {
+        let row = [
+            Hmm { hour: 5, minute: 0 },
+            Hmm {
+                hour: 5,
+                minute: 10,
+            },
+            Hmm {
+                hour: 6,
+                minute: 20,
+            },
+            Hmm {
+                hour: 6,
+                minute: 40,
+            },
+            Hmm {
+                hour: 12,
+                minute: 30,
+            },
+            Hmm { hour: 3, minute: 0 },
+            Hmm { hour: 6, minute: 0 },
+            Hmm { hour: 7, minute: 0 },
+        ];
+        let s = to_24h_strings(&row);
+        assert_eq!(s[0], "05:00");
+        assert_eq!(s[4], "12:30");
+        assert_eq!(s[5], "15:00");
+        assert_eq!(s[7], "19:00");
+    }
+
+    #[test]
+    fn hour_23_ok_hour_24_bad() {
+        let ok = parse_time_row("4.37 4.47 6.12 6.36 12.25 3.51 6.36 23.00").unwrap();
+        assert_eq!(ok[7].hour, 23);
+        let err = parse_time_row("4.37 4.47 6.12 6.36 12.25 3.51 6.36 24.00").unwrap_err();
+        assert!(matches!(err, TimeError::BadToken(_)));
+    }
+
+    #[test]
+    fn afternoon_hour_12_not_shifted_again() {
+        let row = [
+            Hmm { hour: 5, minute: 0 },
+            Hmm {
+                hour: 5,
+                minute: 10,
+            },
+            Hmm {
+                hour: 6,
+                minute: 20,
+            },
+            Hmm {
+                hour: 6,
+                minute: 40,
+            },
+            Hmm {
+                hour: 12,
+                minute: 0,
+            },
+            Hmm {
+                hour: 12,
+                minute: 0,
+            },
+            Hmm {
+                hour: 18,
+                minute: 0,
+            },
+            Hmm {
+                hour: 19,
+                minute: 0,
+            },
+        ];
+        let s = to_24h_strings(&row);
+        assert_eq!(s[5], "12:00");
+    }
+
+    #[test]
+    fn collect_requires_enough_dots() {
+        let text = "1.00 2.00 3.00 4.00 5.00 6.00\n4.37 4.47 6.12 6.36 12.25 3.51 6.36 7.52\n";
+        let rows = collect_time_rows(text).unwrap();
+        assert_eq!(rows.len(), 1);
+    }
+
+    #[test]
+    fn two_digit_hour_token() {
+        let row = parse_time_row("10.01 10.11 10.21 10.31 12.25 3.51 6.36 7.52").unwrap();
+        assert_eq!(
+            row[0],
+            Hmm {
+                hour: 10,
+                minute: 1
+            }
+        );
+        assert_eq!(
+            row[3],
+            Hmm {
+                hour: 10,
+                minute: 31
+            }
+        );
+    }
+
+    #[test]
+    fn collapse_no_dup_unchanged() {
+        let s = collapse_duplicate_times("5.06 5.16");
+        assert_eq!(s, "5.06 5.16");
+    }
 }
