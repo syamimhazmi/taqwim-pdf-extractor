@@ -1,6 +1,6 @@
 [package]
 name = "taqwim-pdf-extractor"
-version = "2.1.0"
+version = "2.2.0"
 edition = "2021"
 description = "Extract prayer times (Brunei Taqwim & Singapore timetable) for one month to XLSX or CSV"
 license = "MIT"
@@ -10,8 +10,16 @@ clap = { version = "4.5", features = ["derive"] }
 pdf-extract = "0.12.0"
 regex = "1.11"
 thiserror = "2.0"
-chrono = "0.4"
+chrono = { version = "0.4", default-features = false, features = ["std"] }
 rust_xlsxwriter = "0.97"
 clap_complete = "4"
 
 [dev-dependencies]
+
+[profile.release]
+# Size-first release: applies to cargo build|run --release and cargo install --path .
+opt-level = "z"   # size; more aggressive than "s" (turns off vectorization)
+lto = true        # fat LTO (true == "fat"); max cross-crate dead-code elimination
+codegen-units = 1 # better opts, slower compile
+strip = "symbols" # equivalent to strip = true; strips symbols + debuginfo
+panic = "abort"   # no unwind tables; CLI has no intentional catch_unwind

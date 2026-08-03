@@ -24,6 +24,10 @@ Export columns are always:
 cd taqwim-pdf-extractor
 ```
 
+Release builds use a size-oriented Cargo profile (`opt-level = "z"`, fat LTO,
+`codegen-units = 1`, symbol strip). Expect longer **link** times for
+`cargo build --release` / `cargo run --release` / `cargo install --path .`.
+
 ### Brunei (auto-detected)
 
 ```bash
