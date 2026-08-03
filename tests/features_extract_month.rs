@@ -316,6 +316,96 @@ fn scenario_singapore_auto_detect_default_path() {
     );
 }
 
+/// Scenario: Generate zsh completion without PDF or month
+#[test]
+fn scenario_generate_zsh_completion() {
+    let output = bin()
+        .args(["--generate-completion", "zsh"])
+        .output()
+        .expect("run generate-completion zsh");
+    assert!(
+        output.status.success(),
+        "stderr={}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert!(
+        !stdout.trim().is_empty(),
+        "expected non-empty completion script"
+    );
+    assert!(
+        stdout.contains("taqwim-pdf-extractor"),
+        "script should name the binary: {stdout}"
+    );
+    assert!(
+        stdout.contains("--pdf") && stdout.contains("--month"),
+        "script should mention path/extract flags: {stdout}"
+    );
+}
+
+/// Scenario: Generate bash completion (smoke; same wiring as zsh)
+#[test]
+fn scenario_generate_bash_completion() {
+    let output = bin()
+        .args(["--generate-completion", "bash"])
+        .output()
+        .expect("run generate-completion bash");
+    assert!(
+        output.status.success(),
+        "stderr={}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert!(!stdout.trim().is_empty());
+    assert!(
+        stdout.contains("taqwim-pdf-extractor"),
+        "expected binary name in bash script: {stdout}"
+    );
+}
+
+/// Scenario: Generate completion rejects unknown shell
+#[test]
+fn scenario_generate_completion_invalid_shell() {
+    let output = bin()
+        .args(["--generate-completion", "not-a-shell"])
+        .output()
+        .expect("run generate-completion invalid");
+    assert!(!output.status.success());
+    let err = format!(
+        "{}{}",
+        String::from_utf8_lossy(&output.stderr),
+        String::from_utf8_lossy(&output.stdout)
+    );
+    let lower = err.to_lowercase();
+    assert!(
+        lower.contains("shell")
+            || lower.contains("invalid")
+            || lower.contains("possible values")
+            || lower.contains("error"),
+        "expected clear shell error, got: {err}"
+    );
+}
+
+/// Scenario: Extract still requires pdf and month when not generating completion
+#[test]
+fn scenario_extract_requires_pdf_and_month() {
+    let output = bin().output().expect("run with no args");
+    assert!(
+        !output.status.success(),
+        "bare invocation must fail without --pdf/--month"
+    );
+    let err = format!(
+        "{}{}",
+        String::from_utf8_lossy(&output.stderr),
+        String::from_utf8_lossy(&output.stdout)
+    );
+    let lower = err.to_lowercase();
+    assert!(
+        lower.contains("pdf") || lower.contains("month") || lower.contains("required"),
+        "expected required-arg error, got: {err}"
+    );
+}
+
 /// Helper used by docs / future steps: assert path exists as file.
 #[allow(dead_code)]
 fn assert_file(path: &Path) {

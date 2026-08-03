@@ -1,6 +1,8 @@
 //! CLI entry: parse args → extract PDF text → library extract → write file.
 
-use clap::{Parser, ValueEnum};
+use clap::{CommandFactory, Parser, ValueEnum, ValueHint};
+use clap_complete::{generate, Shell};
+use std::io;
 use std::path::PathBuf;
 use std::process::ExitCode;
 use taqwim_pdf_extractor::{
@@ -54,12 +56,20 @@ impl CliCountry {
 )]
 struct Args {
     /// Path to the prayer timetable PDF
-    #[arg(long)]
-    pdf: PathBuf,
+    #[arg(
+        long,
+        value_hint = ValueHint::FilePath,
+        required_unless_present = "generate_completion"
+    )]
+    pdf: Option<PathBuf>,
 
     /// Gregorian month 1–12 (required). Example: --month 8 for August.
-    #[arg(long, value_parser = clap::value_parser!(u32).range(1..=12))]
-    month: u32,
+    #[arg(
+        long,
+        value_parser = clap::value_parser!(u32).range(1..=12),
+        required_unless_present = "generate_completion"
+    )]
+    month: Option<u32>,
 
     /// Country / PDF layout [default: auto]
     #[arg(long, value_enum, default_value_t = CliCountry::Auto)]
@@ -70,8 +80,18 @@ struct Args {
     format: CliFormat,
 
     /// Output path (default: out/{country}_2026_MM.<format>)
-    #[arg(long)]
+    #[arg(long, value_hint = ValueHint::AnyPath)]
     out: Option<PathBuf>,
+
+    /// Print shell completion script to stdout and exit (hidden; see README)
+    #[arg(long = "generate-completion", value_enum, hide = true)]
+    generate_completion: Option<Shell>,
+}
+
+fn print_completions(shell: Shell) {
+    let mut cmd = Args::command();
+    let name = cmd.get_name().to_string();
+    generate(shell, &mut cmd, name, &mut io::stdout());
 }
 
 fn main() -> ExitCode {
@@ -84,19 +104,30 @@ fn main() -> ExitCode {
 
 fn run() -> Result<(), Box<dyn std::error::Error>> {
     let args = Args::parse();
+
+    if let Some(shell) = args.generate_completion {
+        print_completions(shell);
+        return Ok(());
+    }
+
+    let pdf = args
+        .pdf
+        .ok_or("missing required argument --pdf (clap should have enforced this)")?;
+    let month = args
+        .month
+        .ok_or("missing required argument --month (clap should have enforced this)")?;
     let format = OutputFormat::from(args.format);
 
-    let bytes =
-        std::fs::read(&args.pdf).map_err(|e| format!("read pdf {}: {e}", args.pdf.display()))?;
+    let bytes = std::fs::read(&pdf).map_err(|e| format!("read pdf {}: {e}", pdf.display()))?;
     let full_text =
         pdf_extract::extract_text_from_mem(&bytes).map_err(|e| format!("pdf extract: {e}"))?;
 
     let country = args.country.resolve(&full_text)?;
     let out = args
         .out
-        .unwrap_or_else(|| default_output_path(country, TAQWIM_YEAR, args.month, format));
+        .unwrap_or_else(|| default_output_path(country, TAQWIM_YEAR, month, format));
 
-    let rows = extract_month(&full_text, args.month, country)?;
+    let rows = extract_month(&full_text, month, country)?;
     write_rows(&out, format, &rows).map_err(|e| format!("write {}: {e}", format.extension()))?;
 
     println!(

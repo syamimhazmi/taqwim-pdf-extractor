@@ -43,3 +43,17 @@ Feature: Extract one month of prayer times from country PDFs
     Given a valid Singapore Prayer Timetable 2026 PDF is available
     When I run the extractor for month 1 without --country or --out
     Then the output is written as out/singapore_2026_01.csv (or xlsx)
+
+  Scenario: Generate zsh completion without PDF or month
+    When I run the extractor with --generate-completion zsh
+    Then the tool exits successfully
+    And stdout contains a non-empty completion script for taqwim-pdf-extractor
+    And the script mentions --pdf and --month
+
+  Scenario: Generate completion rejects unknown shell
+    When I run the extractor with --generate-completion not-a-shell
+    Then the tool fails with a clear error
+
+  Scenario: Extract still requires pdf and month when not generating completion
+    When I run the extractor with no arguments
+    Then the tool fails with a clear error about required arguments
