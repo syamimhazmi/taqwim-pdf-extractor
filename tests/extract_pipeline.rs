@@ -2,7 +2,7 @@
 
 use taqwim_pdf_extractor::extract_month;
 use taqwim_pdf_extractor::parse::split_month_sections;
-use taqwim_pdf_extractor::Country;
+use taqwim_pdf_extractor::{Country, Hmm};
 
 fn pdf_path() -> Option<std::path::PathBuf> {
     if let Ok(p) = std::env::var("TAQWIM_PDF") {
@@ -61,10 +61,10 @@ fn january_anchors_from_real_pdf() {
 
     let rows = extract_month(&text, 1, Country::Brunei).unwrap();
     assert_eq!(rows.len(), 31);
-    assert_eq!(rows[0].hijri, "11 Rejab 1447");
-    assert_eq!(rows[0].times_24h[0], "04:55");
-    assert_eq!(rows[0].times_24h[7], "19:34");
-    assert_eq!(rows[0].date_mmddyyyy, "01/01/2026");
+    assert_eq!(rows[0].hijri_display(), "11 Rejab 1447");
+    assert_eq!(rows[0].times[0], Hmm::new(4, 55));
+    assert_eq!(rows[0].times[7], Hmm::new(19, 34));
+    assert_eq!(rows[0].date_mmddyyyy(), "01/01/2026");
 }
 
 #[test]
@@ -75,18 +75,18 @@ fn july_anchors_from_real_pdf() {
     };
     let rows = extract_month(&text, 7, Country::Brunei).unwrap();
     assert_eq!(rows.len(), 31);
-    assert_eq!(rows[0].hijri, "15 Muharram 1448");
-    let expected: [String; 8] = [
-        "04:37".into(),
-        "04:47".into(),
-        "06:12".into(),
-        "06:36".into(),
-        "12:25".into(),
-        "15:51".into(),
-        "18:36".into(),
-        "19:52".into(),
+    assert_eq!(rows[0].hijri_display(), "15 Muharram 1448");
+    let expected = [
+        Hmm::new(4, 37),
+        Hmm::new(4, 47),
+        Hmm::new(6, 12),
+        Hmm::new(6, 36),
+        Hmm::new(12, 25),
+        Hmm::new(15, 51),
+        Hmm::new(18, 36),
+        Hmm::new(19, 52),
     ];
-    assert_eq!(rows[0].times_24h, expected);
+    assert_eq!(rows[0].times, expected);
 }
 
 #[test]
@@ -97,7 +97,7 @@ fn february_ramadhan_anchor() {
     };
     let rows = extract_month(&text, 2, Country::Brunei).unwrap();
     assert_eq!(rows.len(), 28);
-    assert_eq!(rows[18].hijri, "1 Ramadhan 1447"); // day 19
+    assert_eq!(rows[18].hijri_display(), "1 Ramadhan 1447"); // day 19
 }
 
 #[test]
@@ -109,11 +109,11 @@ fn singapore_january_from_real_pdf() {
     let rows = extract_month(&text, 1, Country::Singapore).unwrap();
     assert_eq!(rows.len(), 31);
     // Same Hijri as Brunei for 2026-01-01
-    assert_eq!(rows[0].hijri, "11 Rejab 1447");
-    assert_eq!(rows[0].times_24h[0], "05:34"); // Imsak = Subuh − 10
-    assert_eq!(rows[0].times_24h[1], "05:44");
-    assert_eq!(rows[0].times_24h[3], "07:26"); // Dhuha = Syuruk + 18
-    assert_eq!(rows[0].times_24h[4], "13:10");
+    assert_eq!(rows[0].hijri_display(), "11 Rejab 1447");
+    assert_eq!(rows[0].times[0], Hmm::new(5, 34)); // Imsak = Subuh − 10
+    assert_eq!(rows[0].times[1], Hmm::new(5, 44));
+    assert_eq!(rows[0].times[3], Hmm::new(7, 26)); // Dhuha = Syuruk + 18
+    assert_eq!(rows[0].times[4], Hmm::new(13, 10));
 }
 
 #[test]

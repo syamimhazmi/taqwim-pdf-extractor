@@ -214,11 +214,12 @@ fn scenario_library_august_row_shape() {
     let r = &rows[0];
     assert_eq!(r.month, 8);
     assert_eq!(r.day, 1);
-    assert!(!r.hijri.is_empty());
-    assert_eq!(r.times_24h.len(), 8);
-    for t in &r.times_24h {
-        assert_eq!(t.len(), 5);
-        assert_eq!(&t[2..3], ":");
+    assert!(!r.hijri_display().is_empty());
+    assert_eq!(r.times.len(), 8);
+    for t in &r.times {
+        let s = t.format_24h();
+        assert_eq!(s.len(), 5);
+        assert_eq!(&s[2..3], ":");
     }
 }
 
