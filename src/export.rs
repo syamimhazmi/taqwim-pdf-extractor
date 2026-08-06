@@ -59,20 +59,6 @@ fn ensure_parent(path: &Path) -> std::io::Result<()> {
     Ok(())
 }
 
-fn parse_hhmm(s: &str) -> Result<(u16, u8, u8), ExportError> {
-    let parts: Vec<&str> = s.split(':').collect();
-    if parts.len() != 2 {
-        return Err(ExportError::BadTime(s.to_string()));
-    }
-    let h: u16 = parts[0]
-        .parse()
-        .map_err(|_| ExportError::BadTime(s.to_string()))?;
-    let m: u8 = parts[1]
-        .parse()
-        .map_err(|_| ExportError::BadTime(s.to_string()))?;
-    Ok((h, m, 0))
-}
-
 /// UTF-8 CSV with BOM (WPS/Excel friendly). All values as text.
 pub fn write_csv(path: &Path, rows: &[DayRow]) -> Result<(), ExportError> {
     ensure_parent(path)?;
@@ -83,16 +69,16 @@ pub fn write_csv(path: &Path, rows: &[DayRow]) -> Result<(), ExportError> {
         writeln!(
             f,
             "{},{},{},{},{},{},{},{},{},{}",
-            r.date_mmddyyyy,
-            r.hijri,
-            r.times_24h[0],
-            r.times_24h[1],
-            r.times_24h[2],
-            r.times_24h[3],
-            r.times_24h[4],
-            r.times_24h[5],
-            r.times_24h[6],
-            r.times_24h[7],
+            r.date_mmddyyyy(),
+            r.hijri_display(),
+            r.time_display(0),
+            r.time_display(1),
+            r.time_display(2),
+            r.time_display(3),
+            r.time_display(4),
+            r.time_display(5),
+            r.time_display(6),
+            r.time_display(7),
         )?;
     }
     Ok(())
@@ -122,11 +108,13 @@ pub fn write_xlsx(path: &Path, rows: &[DayRow]) -> Result<(), ExportError> {
         worksheet
             .write_with_format(row, 0, &excel_date, &date_fmt)
             .map_err(xlsx_err)?;
-        worksheet.write_string(row, 1, &r.hijri).map_err(xlsx_err)?;
+        worksheet
+            .write_string(row, 1, r.hijri_display())
+            .map_err(xlsx_err)?;
 
-        for (j, t) in r.times_24h.iter().enumerate() {
-            let (h, m, s) = parse_hhmm(t)?;
-            let excel_time = ExcelDateTime::from_hms(h, m, s).map_err(xlsx_err)?;
+        for (j, t) in r.times.iter().enumerate() {
+            let excel_time =
+                ExcelDateTime::from_hms(t.hour as u16, t.minute, 0).map_err(xlsx_err)?;
             worksheet
                 .write_with_format(row, (2 + j) as u16, &excel_time, &time_fmt)
                 .map_err(xlsx_err)?;
@@ -150,7 +138,8 @@ fn xlsx_err(e: XlsxError) -> ExportError {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::model::DayRow;
+    use crate::hijri::HijriDate;
+    use crate::times::Hmm;
     use std::fs;
     use std::path::PathBuf;
 
@@ -159,16 +148,20 @@ mod tests {
             2026,
             8,
             1,
-            "7 Safar 1448".into(),
+            HijriDate {
+                day: 7,
+                month_idx: 1, // Safar
+                year: 1448,
+            },
             [
-                "04:40".into(),
-                "04:50".into(),
-                "06:15".into(),
-                "06:39".into(),
-                "12:26".into(),
-                "15:50".into(),
-                "18:36".into(),
-                "19:51".into(),
+                Hmm::new(4, 40),
+                Hmm::new(4, 50),
+                Hmm::new(6, 15),
+                Hmm::new(6, 39),
+                Hmm::new(12, 26),
+                Hmm::new(15, 50),
+                Hmm::new(18, 36),
+                Hmm::new(19, 51),
             ],
         )]
     }
@@ -226,9 +219,99 @@ mod tests {
     }
 
     #[test]
-    fn parse_hhmm_rejects_bad() {
-        assert!(parse_hhmm("xx").is_err());
-        assert!(parse_hhmm("12").is_err());
-        assert!(parse_hhmm("12:30").is_ok());
+    fn csv_writes_all_columns_and_multiple_rows() {
+        let path = temp_path("multi.csv");
+        let _ = fs::remove_file(&path);
+        let rows = vec![
+            DayRow::new(
+                2026,
+                1,
+                1,
+                HijriDate {
+                    day: 11,
+                    month_idx: 6,
+                    year: 1447,
+                },
+                [
+                    Hmm::new(4, 55),
+                    Hmm::new(5, 5),
+                    Hmm::new(6, 28),
+                    Hmm::new(6, 52),
+                    Hmm::new(12, 25),
+                    Hmm::new(15, 46),
+                    Hmm::new(18, 19),
+                    Hmm::new(19, 34),
+                ],
+            ),
+            DayRow::new(
+                2026,
+                1,
+                2,
+                HijriDate {
+                    day: 12,
+                    month_idx: 6,
+                    year: 1447,
+                },
+                [
+                    Hmm::new(4, 56),
+                    Hmm::new(5, 6),
+                    Hmm::new(6, 29),
+                    Hmm::new(6, 53),
+                    Hmm::new(12, 25),
+                    Hmm::new(15, 47),
+                    Hmm::new(18, 20),
+                    Hmm::new(19, 35),
+                ],
+            ),
+        ];
+        write_csv(&path, &rows).unwrap();
+        let text = fs::read_to_string(&path).unwrap();
+        let lines: Vec<_> = text.lines().collect();
+        assert_eq!(lines.len(), 3); // header + 2
+        assert!(lines[1].starts_with("01/01/2026,"));
+        assert!(lines[2].starts_with("01/02/2026,"));
+        assert!(lines[1].ends_with(",19:34"));
+        assert!(lines[2].contains("04:56"));
+        let _ = fs::remove_file(&path);
+    }
+
+    #[test]
+    fn xlsx_row_count_grows_with_days() {
+        let path_one = temp_path("grow_one.xlsx");
+        let path_two = temp_path("grow_two.xlsx");
+        let _ = fs::remove_file(&path_one);
+        let _ = fs::remove_file(&path_two);
+        write_xlsx(&path_one, &sample_rows()).unwrap();
+        let mut two = sample_rows();
+        two.push(DayRow::new(
+            2026,
+            8,
+            2,
+            HijriDate {
+                day: 8,
+                month_idx: 1,
+                year: 1448,
+            },
+            [
+                Hmm::new(4, 41),
+                Hmm::new(4, 51),
+                Hmm::new(6, 16),
+                Hmm::new(6, 40),
+                Hmm::new(12, 26),
+                Hmm::new(15, 51),
+                Hmm::new(18, 36),
+                Hmm::new(19, 51),
+            ],
+        ));
+        write_xlsx(&path_two, &two).unwrap();
+        let a = fs::metadata(&path_one).unwrap().len();
+        let b = fs::metadata(&path_two).unwrap().len();
+        // Extra data row must increase workbook size (catches row/col index * mutants).
+        assert!(
+            b > a,
+            "two-row xlsx ({b}) should be larger than one-row ({a})"
+        );
+        let _ = fs::remove_file(&path_one);
+        let _ = fs::remove_file(&path_two);
     }
 }

@@ -118,9 +118,11 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         .ok_or("missing required argument --month (clap should have enforced this)")?;
     let format = OutputFormat::from(args.format);
 
-    let bytes = std::fs::read(&pdf).map_err(|e| format!("read pdf {}: {e}", pdf.display()))?;
-    let full_text =
-        pdf_extract::extract_text_from_mem(&bytes).map_err(|e| format!("pdf extract: {e}"))?;
+    // Drop PDF bytes as soon as text exists (do not hold both in memory).
+    let full_text = {
+        let bytes = std::fs::read(&pdf).map_err(|e| format!("read pdf {}: {e}", pdf.display()))?;
+        pdf_extract::extract_text_from_mem(&bytes).map_err(|e| format!("pdf extract: {e}"))?
+    };
 
     let country = args.country.resolve(&full_text)?;
     let out = args
@@ -140,7 +142,10 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     if let Some(first) = rows.first() {
         println!(
             "first: {} | {} | {} … {}",
-            first.date_mmddyyyy, first.hijri, first.times_24h[0], first.times_24h[7]
+            first.date_mmddyyyy(),
+            first.hijri_display(),
+            first.time_display(0),
+            first.time_display(7)
         );
     }
     Ok(())

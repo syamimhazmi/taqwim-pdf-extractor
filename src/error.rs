@@ -4,6 +4,7 @@
 use crate::hijri::HijriError;
 use crate::order::OrderError;
 use crate::parse::ParseError;
+use crate::singapore::SingaporeError;
 use crate::times::TimeError;
 use thiserror::Error;
 
@@ -18,6 +19,8 @@ pub enum ExtractError {
     Order(#[from] OrderError),
     #[error(transparent)]
     Hijri(#[from] HijriError),
+    #[error(transparent)]
+    Singapore(#[from] SingaporeError),
     #[error("{0}")]
     Message(String),
 }

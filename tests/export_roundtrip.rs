@@ -2,7 +2,7 @@
 
 use std::fs;
 use std::path::PathBuf;
-use taqwim_pdf_extractor::{write_rows, DayRow, OutputFormat, EXPORT_HEADERS};
+use taqwim_pdf_extractor::{write_rows, DayRow, HijriDate, Hmm, OutputFormat, EXPORT_HEADERS};
 
 fn sample() -> Vec<DayRow> {
     vec![
@@ -10,32 +10,40 @@ fn sample() -> Vec<DayRow> {
             2026,
             1,
             1,
-            "11 Rejab 1447".into(),
+            HijriDate {
+                day: 11,
+                month_idx: 6,
+                year: 1447,
+            },
             [
-                "04:55".into(),
-                "05:05".into(),
-                "06:28".into(),
-                "06:52".into(),
-                "12:25".into(),
-                "15:46".into(),
-                "18:19".into(),
-                "19:34".into(),
+                Hmm::new(4, 55),
+                Hmm::new(5, 5),
+                Hmm::new(6, 28),
+                Hmm::new(6, 52),
+                Hmm::new(12, 25),
+                Hmm::new(15, 46),
+                Hmm::new(18, 19),
+                Hmm::new(19, 34),
             ],
         ),
         DayRow::new(
             2026,
             1,
             2,
-            "12 Rejab 1447".into(),
+            HijriDate {
+                day: 12,
+                month_idx: 6,
+                year: 1447,
+            },
             [
-                "04:55".into(),
-                "05:05".into(),
-                "06:29".into(),
-                "06:53".into(),
-                "12:25".into(),
-                "15:47".into(),
-                "18:19".into(),
-                "19:34".into(),
+                Hmm::new(4, 55),
+                Hmm::new(5, 5),
+                Hmm::new(6, 29),
+                Hmm::new(6, 53),
+                Hmm::new(12, 25),
+                Hmm::new(15, 47),
+                Hmm::new(18, 19),
+                Hmm::new(19, 34),
             ],
         ),
     ]

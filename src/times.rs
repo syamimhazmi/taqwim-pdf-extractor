@@ -1,6 +1,7 @@
-//! Time row parsing: glue collapse, 8 columns, 24h format.
+//! Time row parsing: glue collapse, 8 columns, 24h conversion.
 
 use regex::Regex;
+use std::borrow::Cow;
 use std::sync::OnceLock;
 use thiserror::Error;
 
@@ -12,14 +13,18 @@ pub enum TimeError {
     BadToken(String),
 }
 
-/// One prayer time as hour + minute (pre-24h rules applied later per column).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// One prayer time as hour + minute (raw PDF or 24h-normalized).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct Hmm {
     pub hour: u8,
     pub minute: u8,
 }
 
 impl Hmm {
+    pub const fn new(hour: u8, minute: u8) -> Self {
+        Self { hour, minute }
+    }
+
     pub fn total_minutes(self) -> i32 {
         self.hour as i32 * 60 + self.minute as i32
     }
@@ -43,16 +48,34 @@ impl Hmm {
 }
 
 /// Collapse self-duplicated cells: `5.065.06` → `5.06`, `6.346.34` → `6.34`.
-/// (No regex backrefs — `regex` crate does not support them.)
-pub fn collapse_duplicate_times(s: &str) -> String {
+/// Returns borrowed input when no collapse is needed.
+pub fn collapse_duplicate_times(s: &str) -> Cow<'_, str> {
     let bytes = s.as_bytes();
-    let mut out = String::with_capacity(s.len());
+    let mut needs_alloc = false;
     let mut i = 0;
     while i < bytes.len() {
-        // Try parse H.MM starting at i
+        if let Some((tok, end)) = take_hmm(bytes, i) {
+            if let Some((tok2, end2)) = take_hmm(bytes, end) {
+                if tok2 == tok {
+                    needs_alloc = true;
+                    i = end2;
+                    continue;
+                }
+            }
+            i = end;
+        } else {
+            i += 1;
+        }
+    }
+    if !needs_alloc {
+        return Cow::Borrowed(s);
+    }
+
+    let mut out = String::with_capacity(s.len());
+    i = 0;
+    while i < bytes.len() {
         if let Some((tok, end)) = take_hmm(bytes, i) {
             out.push_str(tok);
-            // If immediately repeated same token, skip the duplicate
             if let Some((tok2, end2)) = take_hmm(bytes, end) {
                 if tok2 == tok {
                     i = end2;
@@ -65,7 +88,7 @@ pub fn collapse_duplicate_times(s: &str) -> String {
             i += 1;
         }
     }
-    out
+    Cow::Owned(out)
 }
 
 /// Parse `\d{1,2}.\d{2}` at `start`; returns (slice, end_index).
@@ -91,14 +114,13 @@ fn take_hmm(bytes: &[u8], start: usize) -> Option<(&str, usize)> {
 }
 
 fn parse_hmm(tok: &str) -> Result<Hmm, TimeError> {
-    let parts: Vec<&str> = tok.split('.').collect();
-    if parts.len() != 2 {
+    let Some((h, m)) = tok.split_once('.') else {
         return Err(TimeError::BadToken(tok.to_string()));
-    }
-    let hour: u8 = parts[0]
+    };
+    let hour: u8 = h
         .parse()
         .map_err(|_| TimeError::BadToken(tok.to_string()))?;
-    let minute: u8 = parts[1]
+    let minute: u8 = m
         .parse()
         .map_err(|_| TimeError::BadToken(tok.to_string()))?;
     if minute >= 60 || hour > 23 {
@@ -112,33 +134,41 @@ pub fn parse_time_row(line: &str) -> Result<[Hmm; 8], TimeError> {
     let collapsed = collapse_duplicate_times(line.trim());
     static RE: OnceLock<Regex> = OnceLock::new();
     let re = RE.get_or_init(|| Regex::new(r"\d{1,2}\.\d{2}").unwrap());
-    let tokens: Vec<&str> = re.find_iter(&collapsed).map(|m| m.as_str()).collect();
-    if tokens.len() != 8 {
-        return Err(TimeError::BadCount(tokens.len(), line.to_string()));
+    let mut out = [Hmm::default(); 8];
+    let mut count = 0usize;
+    for m in re.find_iter(collapsed.as_ref()) {
+        if count >= 8 {
+            count += 1;
+            break;
+        }
+        out[count] = parse_hmm(m.as_str())?;
+        count += 1;
     }
-    let mut out = [Hmm { hour: 0, minute: 0 }; 8];
-    for (i, t) in tokens.iter().enumerate() {
-        out[i] = parse_hmm(t)?;
+    if count != 8 {
+        return Err(TimeError::BadCount(count, line.to_string()));
     }
     Ok(out)
 }
 
-/// Convert column-indexed raw times to 24h display strings.
-/// 0–3 morning, 4 Zohor as-is, 5–7 afternoon: +12 if hour < 12.
-pub fn to_24h_strings(times: &[Hmm; 8]) -> [String; 8] {
-    let mut out: [String; 8] = Default::default();
-    for (i, t) in times.iter().enumerate() {
-        let mut h = t.hour;
-        if i >= 5 && h < 12 {
-            h += 12;
+/// Apply +12 to columns `afternoon_from_col..` when hour &lt; 12 (hour 12 stays 12).
+pub fn apply_afternoon_shift(times: [Hmm; 8], afternoon_from_col: usize) -> [Hmm; 8] {
+    let mut out = times;
+    for (i, t) in out.iter_mut().enumerate() {
+        if i >= afternoon_from_col && t.hour < 12 {
+            t.hour += 12;
         }
-        out[i] = Hmm {
-            hour: h,
-            minute: t.minute,
-        }
-        .format_24h();
     }
     out
+}
+
+/// Brunei 24h policy: morning cols 0–3 never shift; Zohor (4) as-is; 5–7 +12 if h &lt; 12.
+pub fn to_24h_brunei(times: &[Hmm; 8]) -> [Hmm; 8] {
+    apply_afternoon_shift(*times, 5)
+}
+
+/// Convert column-indexed raw times to 24h display strings (Brunei policy).
+pub fn to_24h_strings(times: &[Hmm; 8]) -> [String; 8] {
+    to_24h_brunei(times).map(|t| t.format_24h())
 }
 
 /// Collect all 8-token time rows from page text (no dedupe).
@@ -150,7 +180,7 @@ pub fn collect_time_rows(text: &str) -> Result<Vec<[Hmm; 8]>, TimeError> {
             continue;
         }
         // Fast reject: need several dots
-        if line.matches('.').count() < 7 {
+        if line.bytes().filter(|&b| b == b'.').count() < 7 {
             continue;
         }
         match parse_time_row(line) {
@@ -183,15 +213,18 @@ mod tests {
     #[test]
     fn july_first_24h() {
         let row = parse_time_row("4.37 4.47 6.12 6.36 12.25 3.51 6.36 7.52").unwrap();
-        let s = to_24h_strings(&row);
-        assert_eq!(s[0], "04:37");
-        assert_eq!(s[1], "04:47");
-        assert_eq!(s[2], "06:12");
-        assert_eq!(s[3], "06:36");
-        assert_eq!(s[4], "12:25");
-        assert_eq!(s[5], "15:51");
-        assert_eq!(s[6], "18:36");
-        assert_eq!(s[7], "19:52");
+        let s = to_24h_brunei(&row);
+        assert_eq!(s[0], Hmm::new(4, 37));
+        assert_eq!(s[1], Hmm::new(4, 47));
+        assert_eq!(s[2], Hmm::new(6, 12));
+        assert_eq!(s[3], Hmm::new(6, 36));
+        assert_eq!(s[4], Hmm::new(12, 25));
+        assert_eq!(s[5], Hmm::new(15, 51));
+        assert_eq!(s[6], Hmm::new(18, 36));
+        assert_eq!(s[7], Hmm::new(19, 52));
+        let strings = to_24h_strings(&row);
+        assert_eq!(strings[0], "04:37");
+        assert_eq!(strings[5], "15:51");
     }
 
     #[test]
@@ -202,7 +235,6 @@ mod tests {
 
     #[test]
     fn bad_token_minute() {
-        // 8 tokens but invalid minute via manual path: use 4.99
         let err = parse_time_row("4.99 4.47 6.12 6.36 12.25 3.51 6.36 7.52").unwrap_err();
         assert!(matches!(err, TimeError::BadToken(_)));
     }
@@ -257,11 +289,11 @@ mod tests {
             Hmm { hour: 6, minute: 0 },
             Hmm { hour: 7, minute: 0 },
         ];
-        let s = to_24h_strings(&row);
-        assert_eq!(s[0], "05:00");
-        assert_eq!(s[4], "12:30");
-        assert_eq!(s[5], "15:00");
-        assert_eq!(s[7], "19:00");
+        let s = to_24h_brunei(&row);
+        assert_eq!(s[0], Hmm::new(5, 0));
+        assert_eq!(s[4], Hmm::new(12, 30));
+        assert_eq!(s[5], Hmm::new(15, 0));
+        assert_eq!(s[7], Hmm::new(19, 0));
     }
 
     #[test]
@@ -305,8 +337,8 @@ mod tests {
                 minute: 0,
             },
         ];
-        let s = to_24h_strings(&row);
-        assert_eq!(s[5], "12:00");
+        let s = to_24h_brunei(&row);
+        assert_eq!(s[5], Hmm::new(12, 0));
     }
 
     #[test]
@@ -336,14 +368,14 @@ mod tests {
     }
 
     #[test]
-    fn collapse_no_dup_unchanged() {
+    fn collapse_no_dup_unchanged_borrowed() {
         let s = collapse_duplicate_times("5.06 5.16");
-        assert_eq!(s, "5.06 5.16");
+        assert_eq!(s.as_ref(), "5.06 5.16");
+        assert!(matches!(s, Cow::Borrowed(_)));
     }
 
     #[test]
     fn offset_minutes_imsak_and_dhuha() {
-        // Product rules: Imsak = Subuh − 10, Dhuha = Syuruk + 18
         let subuh = Hmm {
             hour: 5,
             minute: 44,
@@ -388,5 +420,30 @@ mod tests {
                 minute: 10
             }
         );
+    }
+
+    #[test]
+    fn offset_zero_delta_unchanged() {
+        let t = Hmm::new(12, 0);
+        assert_eq!(t.offset_minutes(0), t);
+        // Negative that lands exactly on 0 must stay 00:00 (not wrap again).
+        assert_eq!(Hmm::new(0, 10).offset_minutes(-10), Hmm::new(0, 0));
+    }
+
+    #[test]
+    fn parse_time_row_exactly_eight_tokens() {
+        let row = parse_time_row("1.00 2.00 3.00 4.00 5.00 6.00 7.00 8.00").unwrap();
+        assert_eq!(row[0], Hmm::new(1, 0));
+        assert_eq!(row[7], Hmm::new(8, 0));
+        // Too many tokens rejected
+        let err = parse_time_row("1.00 2.00 3.00 4.00 5.00 6.00 7.00 8.00 9.00").unwrap_err();
+        assert!(matches!(err, TimeError::BadCount(9, _)));
+    }
+
+    #[test]
+    fn collapse_at_end_of_string() {
+        let s = collapse_duplicate_times("5.065.06");
+        assert_eq!(s.as_ref(), "5.06");
+        assert!(matches!(s, Cow::Owned(_)));
     }
 }

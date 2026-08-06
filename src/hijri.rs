@@ -24,7 +24,7 @@ pub const SEED_HIJRI_DAY: u32 = 11;
 pub const SEED_HIJRI_MONTH_IDX: usize = 6; // Rejab
 pub const SEED_HIJRI_YEAR: u32 = 1447;
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct HijriDate {
     pub day: u32,
     pub month_idx: usize,
@@ -109,21 +109,20 @@ pub fn taqwim_2026_hijri_for_month(month: u32) -> Result<Vec<HijriDate>, HijriEr
     if !(1..=12).contains(&month) {
         return Err(HijriError::Empty);
     }
-    let maps: Vec<Vec<u32>> = TAQWIM_2026_HIJRI_DAY_NUMBERS[..month as usize]
-        .iter()
-        .map(|s| s.to_vec())
-        .collect();
-    let walk = walk_hijri(&maps, month)?;
-    Ok(walk[(month - 1) as usize].clone())
+    let maps: Vec<&[u32]> = TAQWIM_2026_HIJRI_DAY_NUMBERS[..month as usize].to_vec();
+    walk_hijri(&maps, month)
 }
 
 /// `hijri_days_by_month[m-1][d-1] = hijri day number for that Gregorian day`.
-/// Walk from Jan 1 through end of `through_month` (1..=12).
+/// Walk from Jan 1 through end of `through_month` (1..=12); returns **only** that month.
 pub fn walk_hijri(
-    hijri_days_by_month: &[Vec<u32>],
+    hijri_days_by_month: &[&[u32]],
     through_month: u32,
-) -> Result<Vec<Vec<HijriDate>>, HijriError> {
-    if hijri_days_by_month.is_empty() {
+) -> Result<Vec<HijriDate>, HijriError> {
+    if hijri_days_by_month.is_empty() || through_month == 0 {
+        return Err(HijriError::Empty);
+    }
+    if hijri_days_by_month.len() < through_month as usize {
         return Err(HijriError::Empty);
     }
     let first = hijri_days_by_month[0]
@@ -140,11 +139,11 @@ pub fn walk_hijri(
     let mut cur_month = SEED_HIJRI_MONTH_IDX;
     let mut cur_year = SEED_HIJRI_YEAR;
     let mut prev_day: Option<u32> = None;
-    let mut out: Vec<Vec<HijriDate>> = Vec::new();
+    let mut month_out = Vec::new();
 
     for m in 1..=through_month {
-        let days = &hijri_days_by_month[(m - 1) as usize];
-        let mut month_out = Vec::with_capacity(days.len());
+        let days = hijri_days_by_month[(m - 1) as usize];
+        month_out = Vec::with_capacity(days.len());
         for &hd in days {
             if let Some(p) = prev_day {
                 // Strict drop (hd < prev) advances the month; equal days stay put.
@@ -164,9 +163,8 @@ pub fn walk_hijri(
             });
             prev_day = Some(hd);
         }
-        out.push(month_out);
     }
-    Ok(out)
+    Ok(month_out)
 }
 
 #[cfg(test)]
@@ -186,28 +184,28 @@ mod tests {
     #[test]
     fn walk_seed_and_month_roll() {
         // Jan: 11,12,13 then drop to 1 → advance month
-        let days = vec![vec![11, 12, 13, 1, 2]];
-        let walk = walk_hijri(&days, 1).unwrap();
-        assert_eq!(walk[0][0].format_display(), "11 Rejab 1447");
-        assert_eq!(walk[0][3].month_idx, SEED_HIJRI_MONTH_IDX + 1); // Sya'ban
-        assert_eq!(walk[0][3].day, 1);
+        let days: &[&[u32]] = &[&[11, 12, 13, 1, 2]];
+        let walk = walk_hijri(days, 1).unwrap();
+        assert_eq!(walk[0].format_display(), "11 Rejab 1447");
+        assert_eq!(walk[3].month_idx, SEED_HIJRI_MONTH_IDX + 1); // Sya'ban
+        assert_eq!(walk[3].day, 1);
     }
 
     #[test]
     fn equal_hijri_day_does_not_roll_month() {
         // 11, 11 must stay in Rejab; only a strict drop advances.
-        let days = vec![vec![11, 11, 12]];
-        let walk = walk_hijri(&days, 1).unwrap();
-        assert_eq!(walk[0][0].month_idx, SEED_HIJRI_MONTH_IDX);
-        assert_eq!(walk[0][1].month_idx, SEED_HIJRI_MONTH_IDX);
-        assert_eq!(walk[0][1].day, 11);
-        assert_eq!(walk[0][2].month_idx, SEED_HIJRI_MONTH_IDX);
+        let days: &[&[u32]] = &[&[11, 11, 12]];
+        let walk = walk_hijri(days, 1).unwrap();
+        assert_eq!(walk[0].month_idx, SEED_HIJRI_MONTH_IDX);
+        assert_eq!(walk[1].month_idx, SEED_HIJRI_MONTH_IDX);
+        assert_eq!(walk[1].day, 11);
+        assert_eq!(walk[2].month_idx, SEED_HIJRI_MONTH_IDX);
     }
 
     #[test]
     fn seed_mismatch() {
-        let days = vec![vec![10]];
-        let err = walk_hijri(&days, 1).unwrap_err();
+        let days: &[&[u32]] = &[&[10]];
+        let err = walk_hijri(days, 1).unwrap_err();
         assert!(matches!(err, HijriError::SeedMismatch { .. }));
     }
 
@@ -218,6 +216,31 @@ mod tests {
     }
 
     #[test]
+    fn through_month_zero_is_empty() {
+        let days: &[&[u32]] = &[&[11, 12]];
+        let err = walk_hijri(days, 0).unwrap_err();
+        assert!(matches!(err, HijriError::Empty));
+    }
+
+    #[test]
+    fn through_month_beyond_maps_is_empty() {
+        let days: &[&[u32]] = &[&[11, 12]];
+        let err = walk_hijri(days, 2).unwrap_err();
+        assert!(matches!(err, HijriError::Empty));
+    }
+
+    #[test]
+    fn two_month_walk_returns_second_month_only() {
+        let jan: &[u32] = &[11, 12];
+        let feb: &[u32] = &[13, 14];
+        let maps: &[&[u32]] = &[jan, feb];
+        let walk = walk_hijri(maps, 2).unwrap();
+        assert_eq!(walk.len(), 2);
+        assert_eq!(walk[0].day, 13);
+        assert_eq!(walk[0].month_idx, SEED_HIJRI_MONTH_IDX);
+    }
+
+    #[test]
     fn year_rolls_after_zulhijjah() {
         // Seed 11 Rejab; successive high→1 drops advance month until Muharram 1448.
         let mut days = vec![11u32];
@@ -225,8 +248,9 @@ mod tests {
             days.push(30);
             days.push(1);
         }
-        let walk = walk_hijri(&[days], 1).unwrap();
-        let last = walk[0].last().unwrap();
+        let slice: &[&[u32]] = &[&days];
+        let walk = walk_hijri(slice, 1).unwrap();
+        let last = walk.last().unwrap();
         assert_eq!(last.month_idx, 0); // Muharram
         assert_eq!(last.year, 1448);
     }

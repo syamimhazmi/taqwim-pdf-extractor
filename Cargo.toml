@@ -1,6 +1,6 @@
 [package]
 name = "taqwim-pdf-extractor"
-version = "2.2.0"
+version = "2.3.0"
 edition = "2021"
 description = "Extract prayer times (Brunei Taqwim & Singapore timetable) for one month to XLSX or CSV"
 license = "MIT"

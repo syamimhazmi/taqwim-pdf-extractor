@@ -56,15 +56,15 @@ fn weekday_name(w: Weekday) -> &'static str {
     }
 }
 
-/// Split full PDF text into 12 month schedule bodies (Jan=0).
-pub fn split_month_sections(full_text: &str) -> Result<Vec<String>, ParseError> {
+/// Split full PDF text into 12 month schedule bodies (Jan=0), borrowed from `full_text`.
+pub fn split_month_sections(full_text: &str) -> Result<Vec<&str>, ParseError> {
     let marker = "Waktu Sembahyang dan Imsak";
     let parts: Vec<&str> = full_text.split(marker).collect();
     // parts[0] is preamble; parts[1..=12] are months
     if parts.len() < 13 {
         return Err(ParseError::Sections(parts.len().saturating_sub(1)));
     }
-    Ok(parts[1..=12].iter().map(|s| (*s).to_string()).collect())
+    Ok(parts[1..=12].to_vec())
 }
 
 pub fn parse_date_rows(

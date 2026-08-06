@@ -86,7 +86,7 @@ fn day_to_extract_index(n: usize, kind: SplitKind) -> Vec<usize> {
     }
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum SplitKind {
     Identity,
     HighThenLow { mid: usize },
@@ -110,12 +110,10 @@ fn candidate_kinds(n: usize) -> Vec<SplitKind> {
         kinds.push(SplitKind::HighThenLow { mid });
         kinds.push(SplitKind::LowThenHigh { mid });
     }
+    // Dedupe by kind identity (avoids allocating full day→index maps just for uniqueness).
     let mut uniq = Vec::new();
-    let mut seen = Vec::new();
     for k in kinds {
-        let order = day_to_extract_index(n, k);
-        if !seen.contains(&order) {
-            seen.push(order);
+        if !uniq.contains(&k) {
             uniq.push(k);
         }
     }
@@ -179,7 +177,9 @@ pub fn recover_day_times(
     }
 
     let kinds = candidate_kinds(n);
-    let mut scored: Vec<(i64, Vec<usize>)> = Vec::new();
+    // Keep only best and second-best maps (same ambiguity rules as a full sort).
+    let mut best: Option<(i64, Vec<usize>)> = None;
+    let mut second: Option<(i64, Vec<usize>)> = None;
 
     for kind in kinds {
         let map = day_to_extract_index(n, kind);
@@ -209,25 +209,39 @@ pub fn recover_day_times(
             + mono_penalty
             + continuity_penalty(&rows[map[0]], prev_last.as_ref())
             + identity_bonus;
-        scored.push((score, map));
+
+        match &best {
+            None => best = Some((score, map)),
+            Some((bs, _)) if score < *bs => {
+                second = best.take();
+                best = Some((score, map));
+            }
+            Some((bs, _)) if score == *bs => {
+                // Equal score: keep an alternate map for same-times check.
+                if second.as_ref().map(|(s, _)| score <= *s).unwrap_or(true) {
+                    second = Some((score, map));
+                }
+            }
+            Some(_) => {
+                if second.as_ref().map(|(s, _)| score < *s).unwrap_or(true) {
+                    second = Some((score, map));
+                }
+            }
+        }
     }
 
-    if scored.is_empty() {
+    let Some((best_score, best_map)) = best else {
         return Err(OrderError::None {
             month,
             reason: "all candidates failed anchors or empty".into(),
         });
-    }
+    };
 
-    scored.sort_by_key(|(s, _)| *s);
-    let best = scored[0].0;
-    if scored.len() > 1 {
-        let second = scored[1].0;
-        let m0 = &scored[0].1;
-        let m1 = &scored[1].1;
+    if let Some((second_score, ref m1)) = second {
+        let m0 = &best_map;
         let same_times = (0..n).all(|d| rows[m0[d]] == rows[m1[d]]);
         if !same_times {
-            let gap = second - best;
+            let gap = second_score - best_score;
             // Near-tie: require continuity (if available) or a clear smoothness gap.
             if gap <= 5 {
                 return Err(OrderError::Ambiguous { month });
@@ -245,10 +259,9 @@ pub fn recover_day_times(
         }
     }
 
-    let map = &scored[0].1;
     let mut by_day = Vec::with_capacity(n);
     for d in 0..n {
-        by_day.push(rows[map[d]]);
+        by_day.push(rows[best_map[d]]);
     }
 
     if month == 1 && by_day[0] != jan1_raw() {

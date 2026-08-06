@@ -28,4 +28,6 @@ pub mod validate;
 pub use error::{ExportError, ExtractError};
 pub use export::{default_output_path, write_rows, OutputFormat};
 pub use extract::{detect_country, extract_month};
+pub use hijri::HijriDate;
 pub use model::{Country, DayRow, EXPORT_HEADERS, PRAYER_COLUMN_COUNT, TAQWIM_YEAR};
+pub use times::Hmm;
